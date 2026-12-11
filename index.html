@@ -1,0 +1,1608 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="三合一整理">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme:dark)">
+<title>三合一票据整理</title>
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<style>
+:root{
+  --bg:#F2F2F7;--card:#FFFFFF;--text:#111114;--sub:#8A8A8E;--line:rgba(60,60,67,.14);
+  --accent:#007AFF;--green:#34C759;--orange:#FF9500;--red:#FF3B30;--fill:#F2F2F7;
+  --radius:16px;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#000000;--card:#1C1C1E;--text:#F2F2F7;--sub:#8A8A8E;--line:rgba(255,255,255,.13);
+  --fill:#2C2C2E;}
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  font-size:16px;-webkit-text-size-adjust:100%;}
+body{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+header{padding:calc(14px + env(safe-area-inset-top)) 20px 10px;}
+h1{font-size:26px;line-height:1.2;margin:0 0 4px;letter-spacing:-.4px}
+.sub{color:var(--sub);font-size:13px}
+main{padding:0 16px}
+.view{display:none}
+.view.on{display:block;animation:fade .18s ease}
+@keyframes fade{from{opacity:.4}to{opacity:1}}
+.card{background:var(--card);border-radius:var(--radius);padding:16px;margin:0 0 14px;
+  box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.card h2{font-size:15px;margin:0 0 10px;font-weight:600;letter-spacing:.2px}
+.card p{margin:0 0 10px;font-size:13px;color:var(--sub);line-height:1.5}
+.btn{appearance:none;border:0;border-radius:12px;padding:13px 16px;font-size:16px;font-weight:500;
+  background:var(--accent);color:#fff;width:100%;cursor:pointer;font-family:inherit;
+  transition:transform .12s,opacity .12s}
+.btn:active{transform:scale(.985);opacity:.9}
+.btn[disabled]{opacity:.4;pointer-events:none}
+.btn.ghost{background:var(--fill);color:var(--accent)}
+.btn.gray{background:var(--fill);color:var(--text)}
+.btn.small{width:auto;padding:9px 14px;font-size:14px;border-radius:10px}
+.row{display:flex;gap:10px}
+.row>*{flex:1}
+.field{display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:11px 0;border-bottom:1px solid var(--line)}
+.field:last-child{border-bottom:0}
+.field label{font-size:15px;color:var(--text);flex:0 0 auto}
+input,select{font-family:inherit;font-size:15px;color:var(--text);background:var(--fill);
+  border:0;border-radius:9px;padding:9px 11px;width:100%;min-width:0}
+input:focus,select:focus{outline:2px solid rgba(0,122,255,.35)}
+input.num{text-align:right}
+.stats{display:flex;gap:10px;text-align:center}
+.stat{flex:1;background:var(--fill);border-radius:12px;padding:12px 6px}
+.stat .v{font-size:21px;font-weight:600;letter-spacing:-.3px;font-variant-numeric:tabular-nums}
+.stat .k{font-size:11px;color:var(--sub);margin-top:3px;letter-spacing:.2px}
+.list{margin:0 -16px}
+.item{padding:13px 16px;border-top:1px solid var(--line)}
+.item:first-child{border-top:0}
+.item .l1{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:15px}
+.item .l1 .amt{font-weight:600;font-variant-numeric:tabular-nums;flex:0 0 auto}
+.item .l2{font-size:12px;color:var(--sub);margin-top:4px;word-break:break-all}
+.item .l2 b{color:var(--accent);font-weight:500}
+.editor{display:none;margin-top:10px;padding-top:4px}
+.item.open .editor{display:block}
+.editor .eg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+.editor .eg.one{grid-template-columns:1fr}
+.editor label{font-size:11px;color:var(--sub);display:block;margin-bottom:3px}
+.del{background:none;border:0;color:var(--red);font-size:13px;padding:4px 0;cursor:pointer;font-family:inherit}
+.tools{display:flex;gap:10px;margin-top:12px}
+.prog{height:6px;background:var(--fill);border-radius:3px;overflow:hidden;margin-top:12px;display:none}
+.prog.on{display:block}
+.prog i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+.ptxt{font-size:12px;color:var(--sub);margin-top:8px;display:none}
+.ptxt.on{display:block}
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;
+  background:rgba(249,249,249,.92);backdrop-filter:saturate(180%) blur(18px);
+  -webkit-backdrop-filter:saturate(180%) blur(18px);border-top:1px solid var(--line);
+  padding-bottom:env(safe-area-inset-bottom)}
+@media (prefers-color-scheme:dark){.tabbar{background:rgba(28,28,30,.92)}}
+.tab{flex:1;background:none;border:0;padding:9px 0 8px;font-size:10px;color:var(--sub);
+  display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;font-family:inherit}
+.tab svg{width:23px;height:23px;stroke:currentColor;fill:none;stroke-width:1.7;
+  stroke-linecap:round;stroke-linejoin:round}
+.tab.on{color:var(--accent)}
+.toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translate(-50%,8px);
+  background:rgba(0,0,0,.82);color:#fff;padding:11px 18px;border-radius:20px;font-size:14px;
+  opacity:0;transition:opacity .2s,transform .2s;pointer-events:none;z-index:60;max-width:80%;text-align:center}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.preview{width:100%;border-radius:12px;margin-top:12px;border:1px solid var(--line);display:none}
+.preview.on{display:block}
+.chk{display:flex;align-items:center;gap:11px;padding:12px 0;border-bottom:1px solid var(--line);font-size:15px}
+.chk:last-child{border-bottom:0}
+.chk input{width:22px;height:22px;flex:0 0 auto;accent-color:var(--accent)}
+.empty{text-align:center;color:var(--sub);font-size:13px;padding:22px 0}
+.badge{display:inline-block;font-size:11px;padding:2px 7px;border-radius:6px;background:var(--fill);color:var(--sub);margin-left:6px}
+.badge.warn{background:rgba(255,149,0,.15);color:var(--orange)}
+.warnbar{background:rgba(255,149,0,.12);color:#8a5a00;border-radius:12px;padding:12px 14px;
+  font-size:13px;line-height:1.5;margin:0 0 14px}
+@media (prefers-color-scheme:dark){.warnbar{color:#FFB340}}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="pageTitle">发票整理</h1>
+  <div class="sub" id="pageSub">选择当月发票 PDF 文件夹，自动统计与重命名</div>
+</header>
+
+<main>
+  <!-- ============ 发票 ============ -->
+  <section class="view on" id="view-invoice">
+    <div class="card">
+      <h2>导入发票</h2>
+      <p>从「文件」里选择当月发票文件夹，只读取 PDF。识别张数、价税合计，并按「年-月-日·入口站-出口站」重命名。</p>
+      <button class="btn" id="pickInvoice">选择发票文件夹</button>
+      <div class="prog" id="invProg"><i></i></div>
+      <div class="ptxt" id="invProgTxt"></div>
+      <input type="file" id="fileInvoice" webkitdirectory directory multiple accept="application/pdf,.pdf" hidden>
+    </div>
+
+    <div class="card">
+      <div class="stats">
+        <div class="stat"><div class="v" id="invCount">0</div><div class="k">发票张数</div></div>
+        <div class="stat"><div class="v" id="invSum">0.00</div><div class="k">价税合计(元)</div></div>
+        <div class="stat"><div class="v" id="invFail">0</div><div class="k">未识别</div></div>
+      </div>
+    </div>
+
+    <div class="card" id="invListCard" style="display:none">
+      <div class="field">
+        <label>新文件夹名</label>
+        <input id="invFolder" value="" placeholder="2026年11月发票">
+      </div>
+      <div class="list" id="invList"></div>
+      <div class="tools">
+        <button class="btn ghost small" id="invZip">生成文件夹(ZIP)</button>
+        <button class="btn gray small" id="invClear">清空</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 加油 ============ -->
+  <section class="view" id="view-fuel">
+    <div class="card">
+      <h2>导入加油截图</h2>
+      <p>一张截图里多笔订单也能拆开。识别笔数、实付合计，以及每笔的日期、加油站、升数、实付金额。</p>
+      <button class="btn" id="pickFuel">选择加油截图文件夹</button>
+      <div class="prog" id="fuelProg"><i></i></div>
+      <div class="ptxt" id="fuelProgTxt"></div>
+      <input type="file" id="fileFuel" webkitdirectory directory multiple accept="image/*" hidden>
+    </div>
+
+    <div class="card">
+      <div class="stats">
+        <div class="stat"><div class="v" id="fuelCount">0</div><div class="k">加油笔数</div></div>
+        <div class="stat"><div class="v" id="fuelSum">0.00</div><div class="k">实付合计(元)</div></div>
+        <div class="stat"><div class="v" id="fuelL">0.00</div><div class="k">升数合计(L)</div></div>
+      </div>
+    </div>
+
+    <div class="card" id="fuelListCard" style="display:none">
+      <div class="list" id="fuelList"></div>
+      <div class="tools">
+        <button class="btn ghost small" id="fuelAdd">手动加一笔</button>
+        <button class="btn gray small" id="fuelClear">清空</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 充电 ============ -->
+  <section class="view" id="view-charge">
+    <div class="card">
+      <h2>导入充电截图</h2>
+      <p>支持海红e充、特来电、会师e充三种截图格式。文件夹名带平台名时会自动带出平台。</p>
+      <button class="btn" id="pickCharge">选择充电截图文件夹</button>
+      <div class="prog" id="chargeProg"><i></i></div>
+      <div class="ptxt" id="chargeProgTxt"></div>
+      <input type="file" id="fileCharge" webkitdirectory directory multiple accept="image/*" hidden>
+    </div>
+
+    <div class="card">
+      <div class="stats">
+        <div class="stat"><div class="v" id="chargeCount">0</div><div class="k">充电笔数</div></div>
+        <div class="stat"><div class="v" id="chargeSum">0.00</div><div class="k">费用合计(元)</div></div>
+        <div class="stat"><div class="v" id="chargeKwh">0.00</div><div class="k">度数合计(度)</div></div>
+      </div>
+    </div>
+
+    <div class="card" id="chargeListCard" style="display:none">
+      <div class="list" id="chargeList"></div>
+      <div class="tools">
+        <button class="btn ghost small" id="chargeAdd">手动加一笔</button>
+        <button class="btn gray small" id="chargeClear">清空</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 导出 ============ -->
+  <section class="view" id="view-export">
+    <div class="card">
+      <h2>导出图片</h2>
+      <div class="field">
+        <label>标题月份</label>
+        <input id="expTitleMonth" placeholder="2026年11月">
+      </div>
+      <div class="chk"><input type="checkbox" id="expInv" checked><span>通行费发票明细（<span id="expInvN">0</span> 张）</span></div>
+      <div class="chk"><input type="checkbox" id="expFuel" checked><span>加油费明细汇总（<span id="expFuelN">0</span> 笔）</span></div>
+      <div class="chk"><input type="checkbox" id="expCharge" checked><span>充电费用汇总（<span id="expChargeN">0</span> 笔）</span></div>
+      <div class="tools">
+        <button class="btn" id="expBuild">生成图片</button>
+      </div>
+      <img class="preview" id="expPreview" alt="汇总图片">
+      <div class="tools" id="expSaveWrap" style="display:none">
+        <button class="btn ghost small" id="expSave">保存到相册</button>
+      </div>
+      <p style="margin-top:12px">保存失败时，长按上面的图片，选择「存储到照片」即可。</p>
+    </div>
+  </section>
+</main>
+
+<nav class="tabbar">
+  <button class="tab on" data-view="invoice">
+    <svg viewBox="0 0 24 24"><path d="M6 3h9l5 5v13H6z"/><path d="M15 3v5h5"/><path d="M9 13h7M9 17h5"/></svg>
+    <span>发票</span>
+  </button>
+  <button class="tab" data-view="fuel">
+    <svg viewBox="0 0 24 24"><path d="M5 21V5a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v16"/><path d="M3 21h13"/><path d="M5 10h9"/><path d="M14 8h3a2 2 0 0 1 2 2v7a2 2 0 0 0 2 2 2 2 0 0 0 2-2V9l-3-3"/></svg>
+    <span>加油</span>
+  </button>
+  <button class="tab" data-view="charge">
+    <svg viewBox="0 0 24 24"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8z"/></svg>
+    <span>充电</span>
+  </button>
+  <button class="tab" data-view="export">
+    <svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="M8 11l4 4 4-4"/><path d="M4 17v3h16v-3"/></svg>
+    <span>导出</span>
+  </button>
+</nav>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============ 基础工具 ============ */
+const $ = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+const pad2 = n => String(n).padStart(2, '0');
+function toast(msg, ms) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('on');
+  clearTimeout(t._tm); t._tm = setTimeout(() => t.classList.remove('on'), ms || 2200);
+}
+const money = n => (Math.round(n * 100) / 100).toFixed(2);
+function moneyTrim(n) {
+  const v = Math.round(n * 100) / 100;
+  return Number.isInteger(v) ? String(v) : v.toFixed(2);
+}
+const numF = (n, d) => (Math.round(n * Math.pow(10, d)) / Math.pow(10, d)).toFixed(d);
+
+/* ============ 状态 ============ */
+const state = {
+  period: '',
+  invoice: { folder: '', records: [], failed: [] },
+  fuel: { records: [] },
+  charge: { records: [] }
+};
+const LS_KEY = 'ticket3in1.v1';
+function saveState() {
+  try {
+    const data = JSON.parse(JSON.stringify(state));
+    data.invoice.records.forEach(r => delete r.data);
+    localStorage.setItem(LS_KEY, JSON.stringify(data));
+  } catch (e) {}
+}
+function loadState() {
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    if (!raw) return;
+    const d = JSON.parse(raw);
+    if (d.invoice) { state.invoice.folder = d.invoice.folder || ''; state.invoice.records = (d.invoice.records || []).map(r => Object.assign(r, { data: null })); }
+    if (d.fuel) state.fuel.records = d.fuel.records || [];
+    if (d.charge) state.charge.records = d.charge.records || [];
+    state.period = d.period || '';
+  } catch (e) {}
+}
+
+/* ============ 文本解析（可在 Node 中单测） ============ */
+/* PARSERS:BEGIN */
+const PROVINCES = ['内蒙古','黑龙江','甘肃','宁夏','青海','陕西','新疆','四川','山西','河南','河北','山东','江苏','浙江','安徽','福建','江西','湖北','湖南','广东','广西','贵州','云南','西藏','辽宁','吉林','海南','北京','天津','上海','重庆'];
+
+function cleanStation(raw) {
+  if (!raw) return '';
+  let s = String(raw).replace(/[\s\u00a0]+/g, '').replace(/^[：:,，]+/, '');
+  for (const p of PROVINCES) { if (s.startsWith(p)) { s = s.slice(p.length); break; } }
+  s = s.replace(/(收费站|匝道站|主线站|收费站口)$/, '').replace(/站$/, '');
+  return s.trim();
+}
+
+const CN_DIGIT = { '零':0,'〇':0,'壹':1,'贰':2,'叁':3,'肆':4,'伍':5,'陆':6,'柒':7,'捌':8,'玖':9,'两':2 };
+const CN_UNIT = { '拾':10,'佰':100,'仟':1000 };
+function cnToNumber(str) {
+  if (!str) return 0;
+  const seg = String(str).split(/[圆元]/);
+  const intPart = seg[0] || '';
+  let total = 0, section = 0, num = 0;
+  for (const ch of intPart) {
+    if (CN_DIGIT[ch] !== undefined) num = CN_DIGIT[ch];
+    else if (CN_UNIT[ch]) { section += (num || 1) * CN_UNIT[ch]; num = 0; }
+    else if (ch === '万') { total += (section + num) * 10000; section = 0; num = 0; }
+    else if (ch === '亿') { total = (total + section + num) * 100000000; section = 0; num = 0; }
+  }
+  let val = total + section + num;
+  let frac = 0;
+  const jiao = (seg[1] || '').match(/([零壹贰叁肆伍陆柒捌玖])角/);
+  const fen = (seg[1] || '').match(/([零壹贰叁肆伍陆柒捌玖])分/);
+  if (jiao) frac += CN_DIGIT[jiao[1]] * 0.1;
+  if (fen) frac += CN_DIGIT[fen[1]] * 0.01;
+  return Math.round((val + frac) * 100) / 100;
+}
+
+function normalizeDate(y, m, d) {
+  return `${y}-${pad2(parseInt(m, 10))}-${pad2(parseInt(d, 10))}`;
+}
+function ymd(dateStr) { return String(dateStr || '').replace(/-/g, ''); }
+
+/* ---- 发票文本解析 ---- */
+function parseInvoiceText(text) {
+  const t = String(text).replace(/\u00a0/g, ' ').replace(/[ \t]+/g, ' ');
+  const grab = (re) => { const m = t.match(re); return m ? m[1] : ''; };
+
+  let no = grab(/发\s*票\s*号\s*码\s*[:：]?\s*(\d{15,22})/);
+  if (!no) { const m20 = t.match(/(?<!\d)(\d{20})(?!\d)/); if (m20) no = m20[1]; }
+  let billDate = '';
+  const billM = t.match(/开\s*票\s*日\s*期\s*[:：]?\s*(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日/);
+  if (billM) billDate = normalizeDate(billM[1], billM[2], billM[3]);
+  if (!billDate) {
+    const any = t.match(/(20\d{2})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日/);
+    if (any) billDate = normalizeDate(any[1], any[2], any[3]);
+  }
+
+  const outM = t.match(/出\s*站\s*时\s*间\s*[:：]?\s*(20\d{2})\D{1,3}(\d{1,2})\D{1,3}(\d{1,2})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+  const outTime = outM
+    ? `${normalizeDate(outM[1], outM[2], outM[3])}${outM[4] ? ' ' + pad2(outM[4]) + ':' + outM[5] : ''}`
+    : '';
+
+  let entry = '';
+  let exit = '';
+  const inM = t.match(/入\s*口\s*站\s*[:：]?\s*([^\n,，;；]{2,30})/);
+  if (inM) entry = inM[1];
+  const outSM = t.match(/出\s*口\s*站\s*[:：]?\s*([^\n,，;；]{2,30})/);
+  if (outSM) exit = outSM[1];
+  entry = cleanStation(entry);
+  exit = cleanStation(exit);
+
+  const plate = grab(/车\s*牌\s*号\s*[:：]?\s*([\u4e00-\u9fa5][A-Za-z][A-Za-z0-9]{4,7})/).toUpperCase();
+  const seller = grab(/([\u4e00-\u9fa5]{4,30}(?:有限责任公司|分公司|有限公司|运营服务中心|管理中心))/);
+
+  // 价税合计
+  let amount = 0;
+  const small = t.match(/[（(]\s*小\s*写\s*[）)]\s*[¥￥]?\s*([\d,]+\.?\d*)/);
+  if (small) amount = parseFloat(small[1].replace(/,/g, ''));
+  if (!amount) {
+    const big = t.match(/价\s*税\s*合\s*计\s*[（(]\s*大\s*写\s*[）)]\s*([零壹贰叁肆伍陆柒捌玖拾佰仟万亿圆元角分整]+)/);
+    if (big) amount = cnToNumber(big[1]);
+  }
+  if (!amount) {
+    const all = (t.match(/[¥￥]\s*([\d,]+\.\d{2})/g) || [])
+      .map(s => parseFloat(s.replace(/[¥￥,\s]/g, ''))).filter(n => !isNaN(n));
+    if (all.length) amount = Math.max.apply(null, all);
+  }
+
+  const date = outTime ? outTime.slice(0, 10) : billDate;
+  return {
+    no, date, billDate, outTime, entry, exit, plate, seller,
+    amount: Math.round(amount * 100) / 100
+  };
+}
+
+/* ---- 加油截图解析（e享加油 卡片流） ---- */
+function splitLines(text) {
+  return String(text).split('\n').map(s => s.replace(/[\u00a0]/g, ' ').trim()).filter(Boolean);
+}
+const DATE_LINE = /(20\d{2})\s*[-–—/.年]\s*(\d{1,2})\s*[-–—/.月]\s*(\d{1,2})(?!\d)/;
+
+/* 取一行里最靠右的金额（OCR 常把 ¥ 认成 y/x/#/*） */
+function lastMoney(line) {
+  const ms = String(line || '').match(/\d[\d,]*(?:\.\d{1,3})?/g);
+  if (!ms) return 0;
+  for (let i = ms.length - 1; i >= 0; i--) {
+    const raw = ms[i];
+    const v = parseFloat(raw.replace(/,/g, ''));
+    if (isNaN(v) || v <= 0) continue;
+    if (/^\d{4}$/.test(raw)) continue;
+    return Math.round(v * 100) / 100;
+  }
+  return 0;
+}
+function tidyStation(s) {
+  let v = String(s || '').replace(/^[^\u4e00-\u9fa5A-Za-z]+/, '').replace(/[>〉》]/g, ' ')
+    .replace(/(已支付|已完成|待支付)/g, '').replace(/\s+/g, ' ').trim();
+  // 图标被 OCR 成一个字的噪声，如「四 甘肃定西…」
+  v = v.replace(/^(.{1,2}) (.{4,})$/, '$2');
+  // 去掉被合并进来的标题类垃圾
+  v = v.replace(/^(?:充电详情|费用详情|订单已支付|订单详情|站点名称|充电订单|我的订单)+/, '').trim();
+  return v.trim();
+}
+/* 找最像「站点名」的一行（兼容 OCR 把长站名换行拆开） */
+function findStationName(lines) {
+  let best = '';
+  for (let i = 0; i < lines.length; i++) {
+    let l = String(lines[i] || '').trim();
+    if (!l) continue;
+    const nx = String(lines[i + 1] || '').trim();
+    if (!/站$/.test(l) && /^(电站|站)/.test(nx)) l += nx;
+    if (!/站/.test(l) || l.length < 5) continue;
+    if (/^(站点名称|充电枪|充电时长|充电量|充电费|服务费|订单总额|实际支付|停止原因|项目名称)/.test(l)) continue;
+    if (/[¥￥]|度|:\s*\d|：\s*\d/.test(l)) continue;
+    if (l.length > best.length) best = l;
+  }
+  return tidyStation(best);
+}
+
+/* 单价低到不可能时，说明升数小数点被吞了（3018 → 30.18） */
+function saneLiters(qty, amount) {
+  if (!qty || !amount) return qty;
+  if (qty > 100 && amount / qty < 2) return Math.round(qty) / 100;
+  return qty;
+}
+
+/* 用卡片上的「元/L」校准升数：先试着挪小数点，挪不动就用 实付÷单价 反推 */
+function fixLitersByPrice(qty, amount, price) {
+  if (!amount || !price || price < 3 || price > 15) return saneLiters(qty, amount);
+  if (qty) {
+    for (const f of [1, 10, 100, 1000]) {
+      const v = qty / f;
+      if (Math.abs(amount / v - price) < 0.01) return Math.round(v * 100) / 100;
+    }
+    if (Math.abs(amount / qty - price) / price < 0.02) return qty;
+  }
+  return Math.round((amount / price) * 100) / 100;
+}
+
+/* ---- 列表式截图：「12-01 甘肃定西中心站   ¥410」+「58.00 L · 单价 7.07 元/L」 ---- */
+function listHead(s) {
+  const m = String(s || '').match(/^(?:(\d{4})\s*[年/.\-]\s*)?(\d{1,2})\s*[月/.\-]\s*(\d{1,2})\s*日?\s*(\S.*)$/);
+  if (!m) return null;
+  const mo = +m[2], da = +m[3];
+  if (mo < 1 || mo > 12 || da < 1 || da > 31) return null;
+  if (!/[\u4e00-\u9fa5]{2,}/.test(m[4])) return null;   // 「58.00 L · 单价」这类不是记录头
+  return m;
+}
+
+function parseListRows(text) {
+  const lines = splitLines(text);
+  const out = [];
+  const nowY = new Date().getFullYear();
+  const nowM = new Date().getMonth() + 1;
+  for (let i = 0; i < lines.length; i++) {
+    const m = listHead(lines[i]);
+    if (!m) continue;
+    const mo = +m[2], da = +m[3];
+    // 金额在行尾（OCR 常把 ¥ 认成 y/#/x，也可能没有符号）
+    let amount = 0, name = m[4];
+    const am = name.match(/^(.*?[\u4e00-\u9fa5）)])\s*[¥￥yY#*:：]?\s*(\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?)\s*$/);
+    if (am) { name = am[1]; amount = parseFloat(am[2].replace(/,/g, '')); }
+    // 数量行：升数/度数 + 单价
+    let qty = 0, kind = '', price = 0;
+    for (let j = i + 1; j <= Math.min(i + 3, lines.length - 1); j++) {
+      const s = lines[j];
+      if (listHead(s)) break;                            // 下一条记录开始了
+      const q = s.match(/([\d,]+(?:\.\d+)?)\s*(?:L|l|升|度|kWh|kwh)(?![a-zA-Z])/);
+      if (!q) continue;
+      qty = parseFloat(q[1].replace(/,/g, ''));
+      kind = /度|kwh/i.test(q[0]) ? '度' : 'L';
+      const p = s.match(/单\s*价\s*([\d.]+)/);
+      if (p) price = parseFloat(p[1]);
+      break;
+    }
+    if (!qty) continue;
+    // 0 元行（平台赠送/抵扣）也保留，用户可自行删除
+    if (kind === 'L') qty = fixLitersByPrice(qty, amount, price);
+    // 截图里本身印着荒唐单价（如 0.08 元/L）就当没有单价，避免误判
+    if (kind === 'L' && (price < 3 || price > 16)) price = 0;
+    if (kind === '度' && (price < 0.2 || price > 2.5)) price = 0;
+    let platform = '';
+    const pm = name.match(/^([\u4e00-\u9fa5A-Za-z]{2,6})\s*[.·・•]\s*(.+)$/);
+    if (pm) { platform = pm[1]; name = pm[2]; }
+    name = name.replace(/\s*[(（][^)）]*$/, '').trim();   // 截图被裁切时留下的半个括号
+    let y = m[1] ? parseInt(m[1], 10) : nowY;
+    if (!m[1] && mo > nowM) y = nowY - 1;
+    out.push({
+      date: normalizeDate(y, mo, da), kind, qty, price,
+      amount: Math.round(amount * 100) / 100,
+      station: tidyStation(name), platform
+    });
+  }
+  return out;
+}
+
+function parseFuelText(text) {
+  // 充电截图误放进加油文件夹时，别当成加油记录
+  if (/充\s*电/.test(text) && !/实\s*付\s*总\s*额|加\s*油/.test(text)) return [];
+  const listed = parseListRows(text).filter(r => r.kind === 'L');
+  if (listed.length) {
+    return listed.map(r => ({ date: r.date, time: '', station: r.station, liters: r.qty, amount: r.amount, price: r.price }));
+  }
+  // 列表式但全是 0 元行：不要走后面的兜底，免得凭空造记录
+  if (/单\s*价\s*[\d.]+\s*元\s*[\/／]?\s*[LlＬ]/.test(text)) return [];
+  const lines = splitLines(text);
+  const anchors = [];
+  lines.forEach((l, i) => {
+    if (/订单时间/.test(l) || (DATE_LINE.test(l) && /\d{1,2}:\d{2}/.test(l))) anchors.push(i);
+  });
+  const out = [];
+  let prev = -1;
+  anchors.forEach((a) => {
+    const regionLines = lines.slice(prev + 1, a + 1);
+    const anchorLine = lines[a];
+    const region = regionLines.join('\n');
+    prev = a;
+
+    const dm = anchorLine.match(DATE_LINE);
+    if (!dm) return;
+    const date = normalizeDate(dm[1], dm[2], dm[3]);
+    const tm = anchorLine.match(/(\d{1,2}:\d{2}(?::\d{2})?)/);
+    const time = tm ? tm[1] : '';
+
+    let amount = 0;
+    const am = region.match(/实\s*付[^\d\n]{0,10}?(\d[\d,]*(?:\.\d{1,2})?)/)
+      || region.match(/[¥￥$*#@yYxX]?\s*(\d[\d,]*\.\d{2})(?!\s*\/)/);
+    if (am) amount = parseFloat(am[1].replace(/,/g, ''));
+
+    let liters = 0;
+    const lm = region.match(/[x×X*]\s*([\d,]+(?:\.\d+)?)\s*[lL升]/)
+      || region.match(/([\d,]+\.\d+)\s*[lL升](?![a-zA-Z])/);
+    if (lm) liters = parseFloat(lm[1].replace(/,/g, ''));
+    // 卡片上有「¥8.02/L」时，用实付÷单价校准被吞掉小数点的升数
+    const pm = region.match(/([\d.]+)\s*元?\s*\/\s*[Ll]\b/) || region.match(/([\d.]+)\s*元\s*\/\s*升/);
+    liters = fixLitersByPrice(liters, amount, pm ? parseFloat(pm[1]) : 0);
+
+    let station = '';
+    for (const raw of regionLines) {
+      const l = raw.replace(/[>〉》]/g, ' ').replace(/已完成|已支付|订单完成/g, ' ').replace(/\s+/g, ' ').trim();
+      if (!l || /支付方式|车牌|订单时间|实付|^[¥￥]|汽油|柴油|号\s*车用|^[x×X*]\s*[\d.]/i.test(l)) continue;
+      const m = l.match(/([\u4e00-\u9fa5A-Za-z0-9（）()·\-]{2,26}?(?:加油站|站))/);
+      if (m) { station = m[1].trim(); break; }
+    }
+    if (!station && !amount && !liters) return;
+    out.push({ date, time, station, liters, amount: Math.round(amount * 100) / 100, price: pm ? parseFloat(pm[1]) : 0 });
+  });
+  return out;
+}
+
+/* ---- 充电截图解析 ---- */
+function detectPlatform(text, path) {
+  const p = (path || '') + ' ' + (text || '');
+  if (/海红/.test(p)) return '海红e充';
+  if (/会师/.test(p)) return '会师e充';
+  if (/特来电/.test(p)) return '特来电';
+  if (/站\s*点\s*名\s*称|实际支付|订单已支付/.test(text)) return '会师e充';
+  if (/发起砍价|我的订单/.test(text)) return '特来电';
+  if (/海红/.test(text)) return '海红e充';
+  return '';
+}
+
+function parseChargeText(text, path) {
+  const lines = splitLines(text);
+  const t = lines.join('\n');
+  let platform = detectPlatform(t, path);
+
+  // 0) 列表式截图（「10-09 海红e充 · 站名 ¥23.47」+「32.592 度 · 0.720 元/度」）
+  const listed = parseListRows(text).filter(r => r.kind === '度');
+  const listStyle = /单\s*价\s*[\d.]+\s*元\s*[\/／]?\s*度/.test(t);
+  if (listed.length || listStyle) {
+    return listed.map(r => ({
+      platform: r.platform || platform || '其他',
+      date: r.date, station: r.station,
+      kwh: r.qty, amount: r.amount, price: r.price
+    }));
+  }
+
+  // 1) 会师e充：单笔详情，标签+值
+  if (platform === '会师e充' || /站\s*点\s*名\s*称/.test(t)) {
+    let station = findStationName(lines);
+    if (!station) {
+      const sm = t.match(/站\s*点\s*名\s*称\s*[:：]?\s*([\s\S]{2,80}?)(?=\n?\s*(?:充电枪|充\s*电\s*时\s*长|充\s*电\s*量|枪\s*编\s*号))/);
+      if (sm) station = tidyStation(sm[1].replace(/\n/g, ''));
+    }
+    let kwh = 0;
+    const km = t.match(/充\s*电\s*量\s*[:：]?\s*([\d.]+)/) || t.match(/([\d.]+)\s*度/);
+    if (km) kwh = parseFloat(km[1]);
+    let amount = 0;
+    const am = t.match(/实\s*际\s*支\s*付[^\d\n]{0,8}?(\d[\d.]*)/)
+      || t.match(/订\s*单\s*总\s*额[^\d\n]{0,8}?(\d[\d.]*)/);
+    if (am) amount = parseFloat(am[1].replace(/,/g, ''));
+    let date = '';
+    const dm = t.match(/充\s*电\s*开\s*始\s*时\s*间\s*[:：]?\s*(20\d{2})\D{1,3}(\d{1,2})\D{1,3}(\d{1,2})/) || t.match(/(20\d{2})[-–—/](\d{1,2})[-–—/](\d{1,2})/);
+    if (dm) date = normalizeDate(dm[1], dm[2], dm[3]);
+    if (!station && !kwh && !amount) return [];
+    return [{ platform: '会师e充', date, station, kwh, amount: Math.round(amount * 100) / 100 }];
+  }
+
+  // 2) 海红e充：卡片，末尾一行「日期 时间  ¥金额」
+  if (platform === '海红e充' || /海红/.test(t)) {
+    const out = [];
+    let prev = -1;
+    lines.forEach((l, i) => {
+      const dm = l.match(/(20\d{2})\D{1,3}(\d{1,2})\D{1,3}(\d{1,2})\s+\d{1,2}:\d{2}/);
+      if (!dm) return;
+      const regionLines = lines.slice(prev + 1, i + 1);
+      prev = i;
+      const region = regionLines.join('\n');
+      let kwh = 0;
+      const km = region.match(/([\d.]+)\s*度/);
+      if (km) kwh = parseFloat(km[1]);
+      let amount = lastMoney(l) || lastMoney(regionLines[regionLines.length - 1] || '');
+      let station = '';
+      for (const rl of regionLines) {
+        if (/充电时长|充电电量|度|[¥￥]/.test(rl)) continue;
+        if (/站/.test(rl)) { station = tidyStation(rl); break; }
+      }
+      if (!station) station = findStationName(regionLines);
+      if (!station && !amount) return;
+      out.push({ platform: '海红e充', date: normalizeDate(dm[1], dm[2], dm[3]), station, kwh, amount: Math.round(amount * 100) / 100 });
+    });
+    return out;
+  }
+
+  // 3) 特来电：金额独占一行，其上为「MM-DD HH:MM:SS」与「充电 | 30.160度 | ...」
+  if (platform === '特来电' || /发起砍价|充电\s*[|｜]/.test(t)) {
+    const out = [];
+    let year = '';
+    lines.forEach((l, i) => {
+      const ym = l.match(/(20\d{2})\s*年\s*(\d{1,2})\s*月/);
+      if (ym) year = ym[1];
+      if (/\d{1,2}:\d{2}/.test(l) || /度/.test(l)) return;
+      const amOnly = l.match(/^[^\d]{0,4}(\d[\d,]*(?:\.\d{1,2}))\s*(?:\S{0,6})?$/);
+      if (!/砍价/.test(l) && !amOnly) return;
+      const amountHere = lastMoney(l);
+      if (!amountHere) return;
+      const back = lines.slice(Math.max(0, i - 6), i);
+      let date = '', time = '', kwh = 0, station = '';
+      for (let k = back.length - 1; k >= 0; k--) {
+        const s = back[k];
+        const tm = s.match(/^[^\d]{0,3}(\d{1,2})\s*[-–—/]\s*(\d{1,2})\s*(\d{1,2}:\d{2}(?::\d{2})?)/);
+        if (tm && !date) {
+          const nowY = new Date().getFullYear();
+          const nowM = new Date().getMonth() + 1;
+          let y = year ? parseInt(year, 10) : nowY;
+          if (!year && parseInt(tm[1], 10) > nowM + 1) y = nowY - 1;
+          date = normalizeDate(y, tm[1], tm[2]);
+          time = tm[3];
+          continue;
+        }
+        const full = s.match(/(20\d{2})\D{1,3}(\d{1,2})\D{1,3}(\d{1,2})\s+(\d{1,2}:\d{2})/);
+        if (full && !date) { date = normalizeDate(full[1], full[2], full[3]); time = full[4]; continue; }
+        if (!kwh) { const km = s.match(/([\d.]+)\s*度/); if (km) { kwh = parseFloat(km[1]); } }
+        if (!station && /站/.test(s) && !/充电\s*[|｜]/.test(s)) {
+          station = tidyStation(s);
+        }
+      }
+      if (!date) return;
+      out.push({ platform: '特来电', date, station, kwh, amount: amountHere });
+    });
+    return out;
+  }
+
+  // 4) 未知格式：尽量按「金额 + 度数」兜底
+  const kwhM = t.match(/([\d.]+)\s*度/);
+  const amM = t.match(/[¥￥]\s*([\d,.]+)/);
+  const dm = t.match(/(20\d{2})\D{1,3}(\d{1,2})\D{1,3}(\d{1,2})/);
+  if (!kwhM && !amM) return [];
+  let station = '';
+  for (const l of lines) { if (/站/.test(l) && !/度|[¥￥]/.test(l)) { station = tidyStation(l.replace(/已支付|已完成|待支付/g, '')); break; } }
+  let date = dm ? normalizeDate(dm[1], dm[2], dm[3]) : '';
+  if (!date) {
+    const md = t.match(/(\d{1,2})\s*[-\/.]\s*(\d{1,2})\s+\d{1,2}:\d{2}/);
+    if (md) {
+      const now = new Date();
+      const y = parseInt(md[1], 10) > now.getMonth() + 1 ? now.getFullYear() - 1 : now.getFullYear();
+      date = normalizeDate(y, md[1], md[2]);
+    }
+  }
+  return [{
+    platform: platform || '其他',
+    date,
+    station, kwh: kwhM ? parseFloat(kwhM[1]) : 0,
+    amount: amM ? Math.round(parseFloat(amM[1].replace(/,/g, '')) * 100) / 100 : 0
+  }];
+}
+
+/* 单价 × 数量 ≈ 金额 校验：数量缺失时用金额÷单价补，对不上就标记待核对 */
+function checkRow(r, unit) {
+  const qty = unit === 'L' ? (r.liters || 0) : (r.kwh || 0);
+  const amt = r.amount || 0;
+  const price = r.price || 0;
+  const lo = unit === 'L' ? 3 : 0.2, hi = unit === 'L' ? 16 : 2.5;
+  const dec = unit === 'L' ? 2 : 3;
+  const round = v => Math.round(v * Math.pow(10, dec)) / Math.pow(10, dec);
+  r.check = '';
+  if (!amt) return r;                        // 0 元（赠送/抵扣）不参与校验
+  if (!qty) {
+    if (price) { setQty(r, unit, round(amt / price)); r.fixed = 1; }
+    else r.check = '缺数量';
+    return r;
+  }
+  const tol = Math.max(0.1, amt * 0.02);
+  if (price) {
+    if (Math.abs(price * qty - amt) <= tol) return r;
+    r.check = '单价×数量≠金额';
+    return r;
+  }
+  const implied = amt / qty;
+  if (implied < lo || implied > hi) {
+    for (const f of [10, 100, 1000]) {
+      const q2 = round(qty / f), im2 = amt / q2;
+      if (q2 > 0 && im2 >= lo && im2 <= hi) {
+        setQty(r, unit, q2); r.fixed = 1;
+        return r;
+      }
+    }
+    r.check = '数量可疑';
+  }
+  return r;
+}
+function setQty(r, unit, v) { if (unit === 'L') r.liters = v; else r.kwh = v; }
+
+/* ---- 去重键 ---- */
+function fuelKey(r) { return [r.date, r.time, r.station, money(r.amount), numF(r.liters || 0, 2)].join('|'); }
+function chargeKey(r) { return [r.date, r.station, money(r.amount), numF(r.kwh || 0, 3)].join('|'); }
+function invKey(r) { return r.no || [r.date, r.entry, r.exit, money(r.amount)].join('|'); }
+/* PARSERS:END */
+
+/* ============ Tab 切换 ============ */
+const TITLES = {
+  invoice: ['发票整理', '选择当月发票 PDF 文件夹，自动统计与重命名'],
+  fuel: ['加油费整理', '选择加油截图文件夹，自动识别每笔明细'],
+  charge: ['充电费整理', '选择充电截图文件夹，自动识别每笔明细'],
+  export: ['导出汇总图片', '勾选要导出的部分，生成一张长图']
+};
+function switchView(v) {
+  $$('.view').forEach(el => el.classList.toggle('on', el.id === 'view-' + v));
+  $$('.tab').forEach(el => el.classList.toggle('on', el.dataset.view === v));
+  $('#pageTitle').textContent = TITLES[v][0];
+  $('#pageSub').textContent = TITLES[v][1];
+  window.scrollTo({ top: 0 });
+  if (v === 'export') syncExportCounts();
+  refreshUI();
+}
+$$('.tab').forEach(b => b.addEventListener('click', () => switchView(b.dataset.view)));
+
+/* ============ 通用：进度 ============ */
+function setProg(id, txtId, done, total, label) {
+  const p = $('#' + id), t = $('#' + txtId);
+  if (total <= 0) { p.classList.remove('on'); t.classList.remove('on'); return; }
+  p.classList.add('on'); t.classList.add('on');
+  p.firstElementChild.style.width = Math.round(done / total * 100) + '%';
+  t.textContent = label || `${done} / ${total}`;
+}
+
+/* ============ PDF 解析 ============ */
+const PDF_SOURCES = [
+  { js: 'https://registry.npmmirror.com/pdfjs-dist/3.11.174/files/build/pdf.min.js',
+    worker: 'https://registry.npmmirror.com/pdfjs-dist/3.11.174/files/build/pdf.worker.min.js' },
+  { js: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js',
+    worker: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js' },
+  { js: 'https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.min.js',
+    worker: 'https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.worker.min.js' },
+  { js: 'https://lib.baomitu.com/pdf.js/3.11.174/pdf.min.js',
+    worker: 'https://lib.baomitu.com/pdf.js/3.11.174/pdf.worker.min.js' }
+];
+let pdfLibPromise = null;
+function loadPdfLib() {
+  if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+  if (pdfLibPromise) return pdfLibPromise;
+  pdfLibPromise = (async () => {
+    let lastErr = null;
+    for (const src of PDF_SOURCES) {
+      try {
+        await loadScript(src.js);
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = src.worker;
+        return window.pdfjsLib;
+      } catch (e) { lastErr = e; }
+    }
+    pdfLibPromise = null;
+    throw new Error('PDF 引擎加载失败，请检查网络后重试');
+  })();
+  return pdfLibPromise;
+}
+function pdfItemsToText(items) {
+  // 按 y 分行，x 排序
+  const rows = [];
+  items.forEach(it => {
+    if (!it.str) return;
+    const tr = it.transform || [1, 0, 0, 1, 0, 0];
+    const x = tr[4], y = tr[5];
+    let row = rows.find(r => Math.abs(r.y - y) < 4);
+    if (!row) { row = { y, parts: [] }; rows.push(row); }
+    row.parts.push({ x, s: it.str });
+  });
+  rows.sort((a, b) => b.y - a.y);
+  return rows.map(r => r.parts.sort((a, b) => a.x - b.x).map(p => p.s).join(' '))
+    .join('\n').replace(/ +/g, ' ');
+}
+async function extractPdfText(file) {
+  const pdfjs = await loadPdfLib();
+  const buf = await file.arrayBuffer();
+  const doc = await pdfjs.getDocument({ data: buf }).promise;
+  const pages = Math.min(doc.numPages, 3);
+  let text = '';
+  for (let i = 1; i <= pages; i++) {
+    const page = await doc.getPage(i);
+    const content = await page.getTextContent();
+    text += pdfItemsToText(content.items) + '\n';
+  }
+  return { text, pages: doc.numPages };
+}
+
+/* ============ OCR ============ */
+const OCR_LIBS = [
+  { js: 'https://registry.npmmirror.com/tesseract.js/5.1.1/files/dist/tesseract.min.js',
+    worker: 'https://registry.npmmirror.com/tesseract.js/5.1.1/files/dist/worker.min.js',
+    core: 'https://registry.npmmirror.com/tesseract.js-core/5.1.0/files/' },
+  { js: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js',
+    worker: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js',
+    core: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.0/' },
+  { js: 'https://unpkg.com/tesseract.js@5.1.1/dist/tesseract.min.js',
+    worker: 'https://unpkg.com/tesseract.js@5.1.1/dist/worker.min.js',
+    core: 'https://unpkg.com/tesseract.js-core@5.1.0/' }
+];
+const LANG_PATHS = [
+  'https://tessdata.projectnaptha.com/4.0.0',
+  'https://cdn.jsdelivr.net/npm/@tesseract.js-data/chi_sim@1.0.0/4.0.0',
+  'https://unpkg.com/@tesseract.js-data/chi_sim@1.0.0/4.0.0'
+];
+let ocrWorker = null, ocrBusy = false, ocrBusyAt = 0, engineStatus = null;
+function withTimeout(p, ms, label) {
+  return Promise.race([
+    p,
+    new Promise((_, rej) => setTimeout(() => rej(new Error(label)), ms))
+  ]);
+}
+function noteStatus(txt) {
+  if (engineStatus) engineStatus(txt);
+}
+function loadScript(url, ms) {
+  return withTimeout(new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = url; s.async = true;
+    s.onload = () => res();
+    s.onerror = () => rej(new Error('脚本加载失败'));
+    document.head.appendChild(s);
+  }), ms || 25000, '脚本下载超时');
+}
+async function ensureWorker(onLog) {
+  if (ocrWorker) return ocrWorker;
+  let lastErr = null;
+  for (const lib of OCR_LIBS) {
+    if (!window.Tesseract) {
+      noteStatus('下载识别引擎…');
+      try { await loadScript(lib.js); } catch (e) { lastErr = e; continue; }
+    }
+    for (const lang of LANG_PATHS) {
+      try {
+        noteStatus('下载中文模型（约 20MB，仅首次）…');
+        const w = await withTimeout(Tesseract.createWorker('chi_sim', 1, {
+          langPath: lang,
+          workerPath: lib.worker,
+          corePath: lib.core,
+          logger: m => {
+            if (m.status === 'loading language traineddata') {
+              noteStatus('下载中文模型 ' + Math.round((m.progress || 0) * 100) + '%');
+            } else if (m.status === 'initializing api') {
+              noteStatus('初始化识别引擎…');
+            } else if (m.status === 'recognizing text') {
+              noteStatus('识别中 ' + Math.round((m.progress || 0) * 100) + '%');
+            }
+            if (onLog) onLog(m);
+          }
+        }), 180000, '识别引擎初始化超时');
+        await w.setParameters({ preserve_interword_spaces: '1', tessedit_pageseg_mode: '4' });
+        ocrWorker = w;
+        return w;
+      } catch (e) { lastErr = e; }
+    }
+  }
+  throw new Error('识别引擎加载失败' + (lastErr ? '：' + lastErr.message : '') +
+    (location.protocol === 'file:' ? '（本地文件打开会被浏览器限制，请用 https 地址）' : ''));
+}
+async function imageToCanvas(file, maxDim) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => {
+      const im = new Image();
+      im.onload = () => res(im);
+      im.onerror = () => rej(new Error('图片格式不支持：' + file.name));
+      im.src = url;
+    });
+    let w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+    const scale = Math.min(1, (maxDim || 1700) / Math.max(w, h));
+    const c = document.createElement('canvas');
+    c.width = Math.round(w * scale); c.height = Math.round(h * scale);
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    return c;
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+}
+async function ocrFile(file, onLog) {
+  return ocrFilePsm(file, onLog, '4');
+}
+async function ocrFilePsm(file, onLog, psm) {
+  const worker = await ensureWorker(onLog);
+  await worker.setParameters({ preserve_interword_spaces: '1', tessedit_pageseg_mode: psm });
+  const canvas = await imageToCanvas(file, 1800);
+  const { data } = await worker.recognize(canvas, {}, { text: true });
+  return data.text || '';
+}
+
+/* ============ 文件夹选择 ============ */
+function pickFiles(inputId, cb) {
+  const input = $('#' + inputId);
+  input.value = '';
+  // 部分 iPhone 不支持选整个文件夹，退化为「进文件夹后多选文件」
+  try {
+    const probe = document.createElement('input');
+    if (!('webkitdirectory' in probe)) input.removeAttribute('webkitdirectory');
+  } catch (e) {}
+  input.onchange = () => {
+    const files = Array.from(input.files || []);
+    if (!files.length) return;
+    cb(files);
+  };
+  input.click();
+}
+const IMG_EXT = /\.(jpe?g|png|heic|heif|webp|tiff?|bmp|gif)$/i;
+
+async function runInvoice(files) {
+  const pdfs = files.filter(f => /\.pdf$/i.test(f.name) && !/合集/.test(f.name));
+  if (!pdfs.length) { toast('这个文件夹里没有发票 PDF'); return; }
+  setProg('invProg', 'invProgTxt', 0, pdfs.length, '准备中…');
+  const recs = [];
+  const fail = [];
+  for (let i = 0; i < pdfs.length; i++) {
+    const f = pdfs[i];
+    setProg('invProg', 'invProgTxt', i, pdfs.length, `解析 ${i + 1}/${pdfs.length}：${f.name}`);
+    try {
+      const { text, pages } = await extractPdfText(f);
+      const r = parseInvoiceText(text);
+      r.file = f.name;
+      r.data = f;
+      r.pages = pages;
+      if (!r.amount && !r.entry) { fail.push(f.name); continue; }
+      recs.push(r);
+    } catch (e) {
+      fail.push(f.name);
+    }
+  }
+  // 合并去重
+  const seen = new Map(state.invoice.records.map(r => [invKey(r), r]));
+  let added = 0;
+  recs.forEach(r => { const k = invKey(r); if (!seen.has(k)) { seen.set(k, r); added++; } });
+  state.invoice.records = Array.from(seen.values()).sort((a, b) => (a.date + a.file).localeCompare(b.date + b.file));
+  state.invoice.failed = fail;
+  if (!$('#invFolder').value) {
+    const d = state.invoice.records[0] && state.invoice.records[0].date;
+    if (d) { const [y, m] = d.split('-'); $('#invFolder').value = `${y}年${parseInt(m, 10)}月发票`; }
+  }
+  state.invoice.folder = $('#invFolder').value;
+  setProg('invProg', 'invProgTxt', pdfs.length, pdfs.length, '完成');
+  setTimeout(() => setProg('invProg', 'invProgTxt', 0, 0), 1600);
+  saveState(); renderInvoice();
+  toast(`识别 ${recs.length} 张，新增 ${added} 张${fail.length ? '，' + fail.length + ' 张未识别' : ''}`);
+}
+
+/* 站名看起来不对：带着表单标签、或者长到不像站名 */
+function badStation(s) {
+  const v = String(s || '');
+  if (!v) return true;
+  if (v.length > 26) return true;
+  if (/站\s*点\s*名\s*称|充电枪|充电量|实际支付|单\s*价|订单总额/.test(v)) return true;
+  if (/[丨|]/.test(v)) return true;
+  return false;
+}
+
+/* 单张截图的完整识别：默认版面 + 多次兜底，最后统一做金额校验 */
+async function recognizeFile(f, kind, path, onProg) {
+  let text = '';
+  try {
+    text = await withTimeout(ocrFile(f, onProg), 120000, '单张识别超时');
+  } catch (e) {
+    if (/引擎|脚本|模型/.test(e.message || '')) throw e;
+    return [];
+  }
+  const parse = t => kind === 'fuel' ? parseFuelText(t) : parseChargeText(t, path);
+  let recs = parse(text);
+  // 没结果、或有金额读成 0 的，换「单块」模式再试一次
+  const poor = rs => !rs.length || rs.filter(r => r.amount > 0).length < rs.length;
+  if (poor(recs)) {
+    try {
+      const recs2 = parse(await ocrFilePsm(f, null, '6'));
+      if (recs2.filter(r => r.amount > 0).length > recs.filter(r => r.amount > 0).length) recs = recs2;
+    } catch (e) {}
+  }
+  // 站名被读成「标签+数值混排」时，换「逐行」模式再认一次
+  if (recs.some(r => badStation(r.station))) {
+    try {
+      const recs3 = parse(await ocrFilePsm(f, null, '11'));
+      if (recs3.length >= recs.length && !recs3.some(r => badStation(r.station))) recs = recs3;
+    } catch (e) {}
+  }
+  recs.forEach(r => checkRow(r, kind === 'fuel' ? 'L' : '度'));
+  return recs;
+}
+
+async function runOcrBatch(files, kind) {
+  const imgs = files.filter(f => IMG_EXT.test(f.name));
+  if (!imgs.length) { toast('这个文件夹里没有截图图片'); return; }
+  const pid = kind === 'fuel' ? 'fuelProg' : 'chargeProg';
+  const tid = kind === 'fuel' ? 'fuelProgTxt' : 'chargeProgTxt';
+  // 超过 3 分钟还卡着，允许重新发起
+  if (ocrBusy && Date.now() - ocrBusyAt < 180000) { toast('正在识别中，请稍候'); return; }
+  ocrBusy = true; ocrBusyAt = Date.now();
+  engineStatus = txt => {
+    const p = $('#' + pid), t = $('#' + tid);
+    p.classList.add('on'); t.classList.add('on');
+    t.textContent = txt;
+  };
+  setProg(pid, tid, 0, imgs.length, '准备引擎…');
+  let got = 0, added = 0, fail = 0;
+  try {
+    for (let i = 0; i < imgs.length; i++) {
+      const f = imgs[i];
+      setProg(pid, tid, i, imgs.length, `识别 ${i + 1}/${imgs.length}：${f.name}`);
+      let recs = [];
+      try {
+        recs = await recognizeFile(f, kind, (f.webkitRelativePath || f.name), m => {
+          if (m.status === 'recognizing text') {
+            const pct = Math.round((i + m.progress) / imgs.length * 100);
+            $(('#' + pid)).firstElementChild.style.width = pct + '%';
+          }
+        });
+      } catch (e) { throw e; }
+      if (!recs.length) { fail++; continue; }
+      if (kind === 'fuel') {
+        const seen = new Set(state.fuel.records.map(fuelKey));
+        recs.forEach(r => {
+          r.src = f.name;
+          const k = fuelKey(r);
+          if (!seen.has(k)) { seen.add(k); state.fuel.records.push(r); added++; }
+        });
+      } else {
+        const seen = new Set(state.charge.records.map(chargeKey));
+        recs.forEach(r => {
+          r.src = f.name;
+          const k = chargeKey(r);
+          if (!seen.has(k)) { seen.add(k); state.charge.records.push(r); added++; }
+        });
+      }
+      got += recs.length;
+    }
+    if (kind === 'fuel') state.fuel.records.sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+    else state.charge.records.sort((a, b) => (a.date).localeCompare(b.date));
+    saveState(); kind === 'fuel' ? renderFuel() : renderCharge();
+    setProg(pid, tid, imgs.length, imgs.length, '完成');
+    setTimeout(() => setProg(pid, tid, 0, 0), 1600);
+    const flagged = (kind === 'fuel' ? state.fuel.records : state.charge.records).filter(r => r.check).length;
+    toast(`识别到 ${got} 笔，新增 ${added} 笔${fail ? '，' + fail + ' 张未识别' : ''}${flagged ? '，' + flagged + ' 笔单价×数量≠金额已标出' : ''}`, 3200);
+  } catch (e) {
+    setProg(pid, tid, 0, 0);
+    $('#pageSub').textContent = '识别没跑起来，原因见下方提示';
+    toast(e.message || '识别失败', 6000);
+  } finally {
+    ocrBusy = false;
+    engineStatus = null;
+  }
+}
+
+/* ============ 渲染 ============ */
+function renderInvoice() {
+  const list = state.invoice.records;
+  const sum = list.reduce((a, r) => a + (r.amount || 0), 0);
+  $('#invCount').textContent = list.length;
+  $('#invSum').textContent = money(sum);
+  $('#invFail').textContent = state.invoice.failed.length;
+  $('#invListCard').style.display = list.length ? 'block' : 'none';
+  if (!$('#invFolder').value) $('#invFolder').value = state.invoice.folder || '';
+
+  $('#invList').innerHTML = list.map((r, i) => `
+    <div class="item" data-i="${i}">
+      <div class="l1">
+        <span>${r.date || '无日期'} · ${r.entry || '?'} → ${r.exit || '?'}</span>
+        <span class="amt">¥${moneyTrim(r.amount || 0)}</span>
+      </div>
+      <div class="l2">新文件名：<b>${newName(r)}</b>${r.pages > 1 ? '<span class="badge warn">多页</span>' : ''}</div>
+      <div class="editor">
+        <div class="eg">
+          <div><label>日期</label><input data-k="date" value="${r.date || ''}"></div>
+          <div><label>金额</label><input class="num" data-k="amount" value="${moneyTrim(r.amount || 0)}"></div>
+          <div><label>入口站</label><input data-k="entry" value="${r.entry || ''}"></div>
+          <div><label>出口站</label><input data-k="exit" value="${r.exit || ''}"></div>
+        </div>
+        <div class="l2">源文件：${r.file}</div>
+        <button class="del">删除这条</button>
+      </div>
+    </div>`).join('');
+}
+function newName(r) {
+  const raw = String(r.date || '');
+  const digits = ymd(raw);
+  const d = digits.length === 8 ? `${digits.slice(0,4)}-${digits.slice(4,6)}-${digits.slice(6,8)}` : '无日期';
+  return `${d}·${r.entry || '入口'}-${r.exit || '出口'}.pdf`;
+}
+function renderFuel() {
+  const list = state.fuel.records;
+  const sum = list.reduce((a, r) => a + (r.amount || 0), 0);
+  const L = list.reduce((a, r) => a + (r.liters || 0), 0);
+  $('#fuelCount').textContent = list.length;
+  $('#fuelSum').textContent = money(sum);
+  $('#fuelL').textContent = numF(L, 2);
+  $('#fuelListCard').style.display = list.length ? 'block' : 'none';
+  $('#fuelList').innerHTML = list.map((r, i) => `
+    <div class="item" data-i="${i}">
+      <div class="l1">
+        <span>${(r.date || '无日期').slice(5)} ${r.station || '未知站点'}</span>
+        <span class="amt">¥${moneyTrim(r.amount || 0)}</span>
+      </div>
+      <div class="l2">${numF(r.liters || 0, 2)} L · 单价 ${r.liters ? numF((r.amount || 0) / r.liters, 2) : '-'} 元/L${r.check ? `<span class="badge warn">${r.check}</span>` : ''}</div>
+      <div class="editor">
+        <div class="eg">
+          <div><label>日期</label><input data-k="date" value="${r.date || ''}"></div>
+          <div><label>实付(元)</label><input class="num" data-k="amount" value="${moneyTrim(r.amount || 0)}"></div>
+        </div>
+        <div class="eg one"><div><label>加油站</label><input data-k="station" value="${r.station || ''}"></div></div>
+        <div class="eg"><div><label>升数(L)</label><input class="num" data-k="liters" value="${numF(r.liters || 0, 2)}"></div>
+        <div><label>&nbsp;</label><button class="del" style="width:100%;text-align:left">删除这条</button></div></div>
+      </div>
+    </div>`).join('');
+}
+function renderCharge() {
+  const list = state.charge.records;
+  const sum = list.reduce((a, r) => a + (r.amount || 0), 0);
+  const K = list.reduce((a, r) => a + (r.kwh || 0), 0);
+  $('#chargeCount').textContent = list.length;
+  $('#chargeSum').textContent = money(sum);
+  $('#chargeKwh').textContent = numF(K, 2);
+  $('#chargeListCard').style.display = list.length ? 'block' : 'none';
+  $('#chargeList').innerHTML = list.map((r, i) => `
+    <div class="item" data-i="${i}">
+      <div class="l1">
+        <span>${(r.date || '无日期').slice(5)} ${r.platform || '未知'} · ${(r.station || '未知站点').slice(0, 12)}</span>
+        <span class="amt">¥${moneyTrim(r.amount || 0)}</span>
+      </div>
+      <div class="l2">${numF(r.kwh || 0, 3)} 度 · ${r.kwh ? numF((r.amount || 0) / r.kwh, 3) : '-'} 元/度${r.check ? `<span class="badge warn">${r.check}</span>` : ''}</div>
+      <div class="editor">
+        <div class="eg">
+          <div><label>日期</label><input data-k="date" value="${r.date || ''}"></div>
+          <div><label>金额(元)</label><input class="num" data-k="amount" value="${moneyTrim(r.amount || 0)}"></div>
+        </div>
+        <div class="eg"><div><label>平台</label>
+          <select data-k="platform">
+            ${['海红e充', '特来电', '会师e充', '其他'].map(p => `<option ${p === r.platform ? 'selected' : ''}>${p}</option>`).join('')}
+          </select></div>
+          <div><label>度数</label><input class="num" data-k="kwh" value="${numF(r.kwh || 0, 3)}"></div>
+        </div>
+        <div class="eg one"><div><label>站点</label><input data-k="station" value="${r.station || ''}"></div></div>
+        <div class="l2"><button class="del">删除这条</button></div>
+      </div>
+    </div>`).join('');
+}
+function refreshUI() { renderInvoice(); renderFuel(); renderCharge(); }
+
+/* 行交互：点击展开 / 编辑 / 删除 */
+function statsOnly(kind) {
+  if (kind === 'invoice') {
+    const l = state.invoice.records;
+    $('#invCount').textContent = l.length;
+    $('#invSum').textContent = money(l.reduce((a, r) => a + (r.amount || 0), 0));
+    $('#invFail').textContent = state.invoice.failed.length;
+  } else if (kind === 'fuel') {
+    const l = state.fuel.records;
+    $('#fuelCount').textContent = l.length;
+    $('#fuelSum').textContent = money(l.reduce((a, r) => a + (r.amount || 0), 0));
+    $('#fuelL').textContent = numF(l.reduce((a, r) => a + (r.liters || 0), 0), 2);
+  } else {
+    const l = state.charge.records;
+    $('#chargeCount').textContent = l.length;
+    $('#chargeSum').textContent = money(l.reduce((a, r) => a + (r.amount || 0), 0));
+    $('#chargeKwh').textContent = numF(l.reduce((a, r) => a + (r.kwh || 0), 0), 2);
+  }
+}
+function bindList(containerSel, kind) {
+  const box = $(containerSel);
+  const arrOf = () => kind === 'invoice' ? state.invoice.records : kind === 'fuel' ? state.fuel.records : state.charge.records;
+  const rerender = () => kind === 'invoice' ? renderInvoice() : kind === 'fuel' ? renderFuel() : renderCharge();
+
+  box.addEventListener('click', e => {
+    const item = e.target.closest('.item');
+    if (!item) return;
+    if (e.target.classList.contains('del')) {
+      arrOf().splice(+item.dataset.i, 1);
+      saveState(); rerender(); toast('已删除');
+      return;
+    }
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+    item.classList.toggle('open');
+  });
+
+  // 输入时只更新上面的汇总数字，避免重绘打断输入
+  box.addEventListener('input', e => {
+    const item = e.target.closest('.item');
+    if (!item || !e.target.dataset.k) return;
+    const r = arrOf()[+item.dataset.i];
+    if (!r) return;
+    const k = e.target.dataset.k;
+    if (k === 'amount' || k === 'liters' || k === 'kwh') r[k] = parseFloat(e.target.value) || 0;
+    else r[k] = e.target.value;
+    saveState();
+    statsOnly(kind);
+  }, true);
+
+  // 失焦后整行刷新（文件名、单价等派生显示）
+  box.addEventListener('change', e => {
+    if (!e.target.dataset.k) return;
+    saveState();
+    rerender();
+  });
+}
+bindList('#invList', 'invoice');
+bindList('#fuelList', 'fuel');
+bindList('#chargeList', 'charge');
+
+/* ============ ZIP ============ */
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1;
+    t[i] = c >>> 0;
+  }
+  return t;
+})();
+function crc32(buf) {
+  let crc = 0xFFFFFFFF;
+  for (let i = 0; i < buf.length; i++) crc = (crc >>> 8) ^ CRC_TABLE[(crc ^ buf[i]) & 0xFF];
+  return (crc ^ 0xFFFFFFFF) >>> 0;
+}
+function buildZip(entries) {
+  const enc = new TextEncoder();
+  const chunks = [], central = [];
+  let offset = 0;
+  const now = new Date();
+  const dosTime = ((now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() / 2)) & 0xFFFF;
+  const dosDate = (((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate()) & 0xFFFF;
+  entries.forEach(ent => {
+    const nameBytes = enc.encode(ent.name);
+    const data = ent.data;
+    const crc = crc32(data);
+    const local = new Uint8Array(30 + nameBytes.length);
+    const dv = new DataView(local.buffer);
+    dv.setUint32(0, 0x04034b50, true);
+    dv.setUint16(4, 20, true);
+    dv.setUint16(6, 0x0800, true);
+    dv.setUint16(8, 0, true);
+    dv.setUint16(10, dosTime, true);
+    dv.setUint16(12, dosDate, true);
+    dv.setUint32(14, crc, true);
+    dv.setUint32(18, data.length, true);
+    dv.setUint32(22, data.length, true);
+    dv.setUint16(26, nameBytes.length, true);
+    dv.setUint16(28, 0, true);
+    local.set(nameBytes, 30);
+    chunks.push(local, data);
+
+    const cen = new Uint8Array(46 + nameBytes.length);
+    const cv = new DataView(cen.buffer);
+    cv.setUint32(0, 0x02014b50, true);
+    cv.setUint16(4, 20, true);
+    cv.setUint16(6, 20, true);
+    cv.setUint16(8, 0x0800, true);
+    cv.setUint16(10, 0, true);
+    cv.setUint16(12, dosTime, true);
+    cv.setUint16(14, dosDate, true);
+    cv.setUint32(16, crc, true);
+    cv.setUint32(20, data.length, true);
+    cv.setUint32(24, data.length, true);
+    cv.setUint16(28, nameBytes.length, true);
+    cv.setUint16(30, 0, true);
+    cv.setUint16(32, 0, true);
+    cv.setUint16(34, 0, true);
+    cv.setUint16(36, 0, true);
+    cv.setUint32(38, 0, true);
+    cv.setUint32(42, offset, true);
+    cen.set(nameBytes, 46);
+    central.push(cen);
+    offset += local.length + data.length;
+  });
+  const centralSize = central.reduce((a, b) => a + b.length, 0);
+  const end = new Uint8Array(22);
+  const ev = new DataView(end.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(8, entries.length, true);
+  ev.setUint16(10, entries.length, true);
+  ev.setUint32(12, centralSize, true);
+  ev.setUint32(16, offset, true);
+  return new Blob([...chunks, ...central, end], { type: 'application/zip' });
+}
+async function saveBlob(blob, filename) {
+  const file = new File([blob], filename, { type: blob.type || 'application/octet-stream' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return true; }
+    catch (e) { if (e && e.name === 'AbortError') return true; }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+  return true;
+}
+
+/* ============ 交互绑定 ============ */
+$('#pickInvoice').addEventListener('click', () => pickFiles('fileInvoice', runInvoice));
+$('#pickFuel').addEventListener('click', () => pickFiles('fileFuel', f => runOcrBatch(f, 'fuel')));
+$('#pickCharge').addEventListener('click', () => pickFiles('fileCharge', f => runOcrBatch(f, 'charge')));
+
+$('#invFolder').addEventListener('input', e => { state.invoice.folder = e.target.value; saveState(); });
+
+$('#invZip').addEventListener('click', async () => {
+  const list = state.invoice.records.filter(r => r.data);
+  if (!list.length) { toast('没有可导出的原文件（页面刷新后需重新导入）'); return; }
+  const folder = ($('#invFolder').value || '发票').replace(/[\\/:*?"<>|]/g, '');
+  const used = new Map();
+  const entries = [];
+  for (const r of list) {
+    let name = newName(r);
+    const c = (used.get(name) || 0) + 1;
+    used.set(name, c);
+    if (c > 1) name = name.replace(/\.pdf$/, `(${c}).pdf`);
+    entries.push({ name: folder + '/' + name, data: new Uint8Array(await r.data.arrayBuffer()) });
+  }
+  try {
+    const blob = buildZip(entries);
+    await saveBlob(blob, folder + '.zip');
+    toast('已生成，可在「文件」里解压');
+  } catch (e) { toast('打包失败：' + e.message); }
+});
+
+$('#invClear').addEventListener('click', () => {
+  state.invoice.records = []; state.invoice.failed = []; saveState(); renderInvoice(); toast('已清空发票');
+});
+$('#fuelClear').addEventListener('click', () => { state.fuel.records = []; saveState(); renderFuel(); toast('已清空加油费'); });
+$('#chargeClear').addEventListener('click', () => { state.charge.records = []; saveState(); renderCharge(); toast('已清空充电费'); });
+
+$('#fuelAdd').addEventListener('click', () => {
+  const d = new Date();
+  state.fuel.records.push({ date: `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`, time: '', station: '', liters: 0, amount: 0, src: '手动' });
+  saveState(); renderFuel();
+});
+$('#chargeAdd').addEventListener('click', () => {
+  const d = new Date();
+  state.charge.records.push({ date: `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`, platform: '海红e充', station: '', kwh: 0, amount: 0, src: '手动' });
+  saveState(); renderCharge();
+});
+
+/* ============ 导出图片 ============ */
+function syncExportCounts() {
+  $('#expInvN').textContent = state.invoice.records.length;
+  $('#expFuelN').textContent = state.fuel.records.length;
+  $('#expChargeN').textContent = state.charge.records.length;
+  if (!$('#expTitleMonth').value) {
+    const src = (state.invoice.records[0] || state.fuel.records[0] || state.charge.records[0] || {});
+    const d = src.date || '';
+    if (d) { const [y, m] = d.split('-'); $('#expTitleMonth').value = `${y}年${parseInt(m, 10)}月`; }
+  }
+}
+
+const FONT = '"PingFang SC","Hiragino Sans GB","Microsoft YaHei",-apple-system,sans-serif';
+function ellipsis(ctx, text, maxW) {
+  let s = String(text == null ? '' : text);
+  if (ctx.measureText(s).width <= maxW) return s;
+  while (s.length > 1 && ctx.measureText(s + '…').width > maxW) s = s.slice(0, -1);
+  return s + '…';
+}
+
+function buildSumImage() {
+  const wantInv = $('#expInv').checked, wantFuel = $('#expFuel').checked, wantCharge = $('#expCharge').checked;
+  if (!wantInv && !wantFuel && !wantCharge) { toast('至少勾选一项'); return; }
+  const title = ($('#expTitleMonth').value || '').trim();
+  const W = 1240, PAD = 48, ROW = 46;
+  let SCALE = 2;
+  const COLW = W - PAD * 2;
+  const sections = [];
+
+  if (wantInv) {
+    const rows = state.invoice.records.map((r, i) => ({
+      cells: [String(i + 1), r.date || '', r.entry || '', r.exit || '', moneyTrim(r.amount || 0)]
+    }));
+    const sum = state.invoice.records.reduce((a, r) => a + (r.amount || 0), 0);
+    sections.push({
+      title: '一、通行费发票明细',
+      cols: [
+        { w: 70, t: '序号', a: 'center' }, { w: 190, t: '日期', a: 'left' },
+        { w: 330, t: '入口站', a: 'left' }, { w: 330, t: '出口站', a: 'left' },
+        { w: COLW - 920, t: '价税合计(元)', a: 'right' }
+      ],
+      rows,
+      total: `共 ${state.invoice.records.length} 张　价税合计 ${money(sum)} 元`
+    });
+  }
+  if (wantFuel) {
+    const rows = state.fuel.records.map((r, i) => ({
+      cells: [String(i + 1), r.date || '', r.station || '', numF(r.liters || 0, 2), moneyTrim(r.amount || 0)]
+    }));
+    const sum = state.fuel.records.reduce((a, r) => a + (r.amount || 0), 0);
+    const L = state.fuel.records.reduce((a, r) => a + (r.liters || 0), 0);
+    sections.push({
+      title: '二、加油费明细',
+      cols: [
+        { w: 70, t: '序号', a: 'center' }, { w: 190, t: '日期', a: 'left' },
+        { w: 500, t: '加油站', a: 'left' }, { w: 190, t: '升数(L)', a: 'right' },
+        { w: COLW - 950, t: '实付(元)', a: 'right' }
+      ],
+      rows,
+      total: `共 ${state.fuel.records.length} 笔　升数合计 ${numF(L, 2)} L　实付合计 ${money(sum)} 元　均价 ${L ? numF(sum / L, 2) : '-'} 元/L`
+    });
+  }
+  if (wantCharge) {
+    const rows = state.charge.records.map((r, i) => ({
+      cells: [String(i + 1), r.date || '', r.platform || '', r.station || '', numF(r.kwh || 0, 3), moneyTrim(r.amount || 0)]
+    }));
+    const sum = state.charge.records.reduce((a, r) => a + (r.amount || 0), 0);
+    const K = state.charge.records.reduce((a, r) => a + (r.kwh || 0), 0);
+    sections.push({
+      title: '三、充电费用明细',
+      cols: [
+        { w: 70, t: '序号', a: 'center' }, { w: 170, t: '日期', a: 'left' },
+        { w: 150, t: '平台', a: 'left' }, { w: COLW - 690, t: '站点', a: 'left' },
+        { w: 150, t: '度数', a: 'right' }, { w: 150, t: '金额(元)', a: 'right' }
+      ],
+      rows,
+      total: `共 ${state.charge.records.length} 笔　充电量 ${numF(K, 3)} 度　金额合计 ${money(sum)} 元`
+    });
+  }
+  if (!sections.length || sections.every(s => !s.rows.length)) { toast('没有可导出的数据'); return; }
+
+  // 计算高度
+  let H = 56 + 108; // 上下留白 + 标题区
+  sections.forEach(s => { H += 74 + 48 + s.rows.length * ROW + 62 + 28; });
+  H += 30;
+
+  // iOS 画布有面积上限，超了就降分辨率
+  while (SCALE > 1 && W * SCALE * H * SCALE > 16000000) SCALE -= 0.25;
+
+  const c = document.createElement('canvas');
+  c.width = W * SCALE; c.height = H * SCALE;
+  const ctx = c.getContext('2d');
+  ctx.scale(SCALE, SCALE);
+  ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, W, H);
+  ctx.textBaseline = 'middle';
+
+  // 标题区
+  ctx.fillStyle = '#111114';
+  ctx.font = `600 40px ${FONT}`;
+  ctx.fillText(`${title} 费用汇总`, PAD, 76);
+  ctx.fillStyle = '#8A8A8E';
+  ctx.font = `400 22px ${FONT}`;
+  const now = new Date();
+  ctx.fillText(`导出时间 ${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`, PAD, 122);
+  ctx.fillStyle = '#007AFF';
+  ctx.fillRect(PAD, 148, 96, 4);
+
+  let y = 190;
+  sections.forEach(s => {
+    // 章节标题
+    ctx.fillStyle = '#111114';
+    ctx.font = `600 28px ${FONT}`;
+    ctx.fillText(s.title, PAD, y + 16);
+    y += 46;
+
+    // 表头
+    ctx.fillStyle = '#F2F2F7';
+    ctx.fillRect(PAD, y, COLW, 48);
+    ctx.fillStyle = '#6E6E73';
+    ctx.font = `500 21px ${FONT}`;
+    let x = PAD;
+    s.cols.forEach(col => {
+      const tx = col.a === 'right' ? x + col.w - 14 : col.a === 'center' ? x + col.w / 2 : x + 14;
+      ctx.textAlign = col.a === 'right' ? 'right' : col.a === 'center' ? 'center' : 'left';
+      ctx.fillStyle = '#6E6E73';
+      ctx.fillText(col.t, tx, y + 24);
+      x += col.w;
+    });
+    y += 48;
+
+    // 行
+    ctx.font = `400 22px ${FONT}`;
+    s.rows.forEach((row, idx) => {
+      if (idx % 2 === 1) { ctx.fillStyle = '#FAFAFB'; ctx.fillRect(PAD, y, COLW, ROW); }
+      let cx = PAD;
+      row.cells.forEach((cell, ci) => {
+        const col = s.cols[ci];
+        const tx = col.a === 'right' ? cx + col.w - 14 : col.a === 'center' ? cx + col.w / 2 : cx + 14;
+        ctx.textAlign = col.a === 'right' ? 'right' : col.a === 'center' ? 'center' : 'left';
+        ctx.fillStyle = ci === row.cells.length - 1 ? '#111114' : '#3A3A3C';
+        ctx.fillText(ellipsis(ctx, cell, col.w - 28), tx, y + ROW / 2);
+        cx += col.w;
+      });
+      ctx.strokeStyle = 'rgba(60,60,67,.10)';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(PAD, y + ROW); ctx.lineTo(PAD + COLW, y + ROW); ctx.stroke();
+      y += ROW;
+    });
+
+    // 合计
+    y += 14;
+    ctx.fillStyle = '#F2F2F7';
+    ctx.fillRect(PAD, y, COLW, 48);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#111114';
+    ctx.font = `600 22px ${FONT}`;
+    ctx.fillText(ellipsis(ctx, s.total, COLW - 28), PAD + 14, y + 24);
+    y += 48 + 34;
+  });
+
+  // 页脚
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#C7C7CC';
+  ctx.font = `400 18px ${FONT}`;
+  ctx.fillText('三合一票据整理　·　本地生成', W / 2, H - 26);
+
+  return c;
+}
+
+let lastBlob = null, lastName = '';
+$('#expBuild').addEventListener('click', () => {
+  try {
+    const c = buildSumImage();
+    if (!c) return;
+    c.toBlob(b => {
+      if (!b) { toast('生成失败'); return; }
+      lastBlob = b;
+      lastName = `${($('#expTitleMonth').value || '汇总').trim()}费用汇总.png`;
+      const img = $('#expPreview');
+      img.src = URL.createObjectURL(b);
+      img.classList.add('on');
+      $('#expSaveWrap').style.display = 'flex';
+      toast('已生成，可保存到相册');
+    }, 'image/png');
+  } catch (e) { toast('生成失败：' + e.message); }
+});
+$('#expSave').addEventListener('click', async () => {
+  if (!lastBlob) { toast('请先生成图片'); return; }
+  await saveBlob(lastBlob, lastName);
+});
+
+/* ============ 启动 ============ */
+loadState();
+state.fuel.records.forEach(r => checkRow(r, 'L'));
+state.charge.records.forEach(r => checkRow(r, '度'));
+refreshUI();
+syncExportCounts();
+if (state.invoice.records.length || state.fuel.records.length || state.charge.records.length) {
+  toast('已恢复上次的记录', 1600);
+}
+// 自动推断月份
+(function autoMonth() {
+  const all = [...state.invoice.records, ...state.fuel.records, ...state.charge.records].map(r => r.date).filter(Boolean).sort();
+  if (all.length) {
+    const [y, m] = all[all.length - 1].split('-');
+    state.period = `${y}-${m}`;
+  } else {
+    const d = new Date();
+    state.period = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`;
+  }
+  if (!$('#expTitleMonth').value) {
+    const [y, m] = state.period.split('-');
+    $('#expTitleMonth').value = `${y}年${parseInt(m, 10)}月`;
+  }
+  if (!$('#invFolder').value) {
+    const [y, m] = state.period.split('-');
+    $('#invFolder').value = `${y}年${parseInt(m, 10)}月发票`;
+  }
+})();
+
+/* 本地文件打开时的提示 */
+if (location.protocol === 'file:') {
+  const d = document.createElement('div');
+  d.className = 'warnbar';
+  d.innerHTML = '<b>现在是用文件直接打开的</b><br>浏览器会限制识别引擎（Worker 与模型下载），加油/充电可能一直转不动。把这个页面放到 GitHub Pages 用 https 打开，或在本机用 http://127.0.0.1 访问就正常了。发票模块不受影响。';
+  document.querySelector('main').prepend(d);
+}
+
+/* Service Worker（有则用，无则忽略） */
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  });
+}
+</script>
+</body>
+</html>
