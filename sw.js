@@ -1,17 +1,28 @@
-/* 三合一票据整理 — 离线缓存 */
-const CACHE = 'ticket3in1-v1';
-const SHELL = ['./', './index.html'];
+/* 三合一票据整理 — 离线缓存
+   - 页面走网络优先：改了 index.html 立刻生效，断网时用缓存
+   - 其余走缓存优先，CDN 上的识别引擎与中文模型缓存后可离线复用
+   - 缓存名带 ticket3in1- 前缀：与同域下的「里程本」互不干扰
+     （清理只删自己的前缀，绝不能清空整个域的缓存）
+*/
+const PREFIX = 'ticket3in1-';
+const CACHE = PREFIX + 'v2';
+const SHELL = ['./', './index.html', './manifest.webmanifest'];
 
 self.addEventListener('install', e => {
   e.waitUntil(
-    caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()).catch(() => self.skipWaiting())
+    caches.open(CACHE)
+      .then(c => Promise.all(SHELL.map(u => c.add(u).catch(() => {}))))
+      .then(() => self.skipWaiting())
+      .catch(() => self.skipWaiting())
   );
 });
 
 self.addEventListener('activate', e => {
   e.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+      .then(keys => Promise.all(keys
+        .filter(k => k.indexOf(PREFIX) === 0 && k !== CACHE)
+        .map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });

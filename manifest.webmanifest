@@ -1,0 +1,20 @@
+{
+  "name": "三合一票据整理",
+  "short_name": "三合一整理",
+  "description": "通行费发票、加油费、充电费三项票据的本地整理与汇总出图",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f2f2f7",
+  "theme_color": "#007aff",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "icon.png",
+      "sizes": "1024x1024",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

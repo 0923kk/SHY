@@ -11,6 +11,7 @@
 <title>三合一票据整理</title>
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="icon" href="icon.png">
+<link rel="manifest" href="manifest.webmanifest">
 <style>
 :root{
   --bg:#F2F2F7;--card:#FFFFFF;--text:#111114;--sub:#8A8A8E;--line:rgba(60,60,67,.14);
@@ -222,11 +223,11 @@ input.num{text-align:right}
       <div class="tools">
         <button class="btn" id="expBuild">生成图片</button>
       </div>
-      <img class="preview" id="expPreview" alt="汇总图片">
+      <div id="expPreviews"></div>
       <div class="tools" id="expSaveWrap" style="display:none">
         <button class="btn ghost small" id="expSave">保存到相册</button>
       </div>
-      <p style="margin-top:12px">保存失败时，长按上面的图片，选择「存储到照片」即可。</p>
+      <p style="margin-top:12px">记录多时会自动分成几张，逐张保存即可；保存失败时，长按图片选择「存储到照片」。</p>
     </div>
   </section>
 </main>
@@ -267,6 +268,12 @@ function moneyTrim(n) {
   return Number.isInteger(v) ? String(v) : v.toFixed(2);
 }
 const numF = (n, d) => (Math.round(n * Math.pow(10, d)) / Math.pow(10, d)).toFixed(d);
+/* 拼进 innerHTML 之前一律转义：OCR 结果和文件名都可能带引号、尖括号 */
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+}[c]));
+/* 文件名里不能出现的字符（站名来自 OCR，可能出现 / : 等） */
+const safeName = (s, max) => String(s || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '').replace(/\s+/g, ' ').trim().slice(0, max || 20);
 
 /* ============ 状态 ============ */
 const state = {
@@ -276,12 +283,22 @@ const state = {
   charge: { records: [] }
 };
 const LS_KEY = 'ticket3in1.v1';
+let saveWarned = false;
 function saveState() {
   try {
     const data = JSON.parse(JSON.stringify(state));
     data.invoice.records.forEach(r => delete r.data);
     localStorage.setItem(LS_KEY, JSON.stringify(data));
-  } catch (e) {}
+    saveWarned = false;
+    return true;
+  } catch (e) {
+    // 写满或被浏览器限制时不能装作存住了，否则刷新后记录就没了
+    if (!saveWarned) {
+      saveWarned = true;
+      toast('这次修改没能存进本机（存储写满或浏览器限制），请先导出图片再清理旧记录', 6000);
+    }
+    return false;
+  }
 }
 function loadState() {
   try {
@@ -340,7 +357,7 @@ function parseInvoiceText(text) {
   const grab = (re) => { const m = t.match(re); return m ? m[1] : ''; };
 
   let no = grab(/发\s*票\s*号\s*码\s*[:：]?\s*(\d{15,22})/);
-  if (!no) { const m20 = t.match(/(?<!\d)(\d{20})(?!\d)/); if (m20) no = m20[1]; }
+  if (!no) { const m20 = t.match(/(^|\D)(\d{20})(?!\d)/); if (m20) no = m20[2]; }
   let billDate = '';
   const billM = t.match(/开\s*票\s*日\s*期\s*[:：]?\s*(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日/);
   if (billM) billDate = normalizeDate(billM[1], billM[2], billM[3]);
@@ -1102,18 +1119,18 @@ function renderInvoice() {
   $('#invList').innerHTML = list.map((r, i) => `
     <div class="item" data-i="${i}">
       <div class="l1">
-        <span>${r.date || '无日期'} · ${r.entry || '?'} → ${r.exit || '?'}</span>
+        <span>${esc(r.date) || '无日期'} · ${esc(r.entry) || '?'} → ${esc(r.exit) || '?'}</span>
         <span class="amt">¥${moneyTrim(r.amount || 0)}</span>
       </div>
-      <div class="l2">新文件名：<b>${newName(r)}</b>${r.pages > 1 ? '<span class="badge warn">多页</span>' : ''}</div>
+      <div class="l2">新文件名：<b>${esc(newName(r))}</b>${r.pages > 1 ? '<span class="badge warn">多页</span>' : ''}</div>
       <div class="editor">
         <div class="eg">
-          <div><label>日期</label><input data-k="date" value="${r.date || ''}"></div>
+          <div><label>日期</label><input data-k="date" value="${esc(r.date)}"></div>
           <div><label>金额</label><input class="num" data-k="amount" value="${moneyTrim(r.amount || 0)}"></div>
-          <div><label>入口站</label><input data-k="entry" value="${r.entry || ''}"></div>
-          <div><label>出口站</label><input data-k="exit" value="${r.exit || ''}"></div>
+          <div><label>入口站</label><input data-k="entry" value="${esc(r.entry)}"></div>
+          <div><label>出口站</label><input data-k="exit" value="${esc(r.exit)}"></div>
         </div>
-        <div class="l2">源文件：${r.file}</div>
+        <div class="l2">源文件：${esc(r.file)}</div>
         <button class="del">删除这条</button>
       </div>
     </div>`).join('');
@@ -1122,7 +1139,7 @@ function newName(r) {
   const raw = String(r.date || '');
   const digits = ymd(raw);
   const d = digits.length === 8 ? `${digits.slice(0,4)}-${digits.slice(4,6)}-${digits.slice(6,8)}` : '无日期';
-  return `${d}·${r.entry || '入口'}-${r.exit || '出口'}.pdf`;
+  return `${d}·${safeName(r.entry) || '入口'}-${safeName(r.exit) || '出口'}.pdf`;
 }
 function renderFuel() {
   const list = state.fuel.records;
@@ -1135,16 +1152,16 @@ function renderFuel() {
   $('#fuelList').innerHTML = list.map((r, i) => `
     <div class="item" data-i="${i}">
       <div class="l1">
-        <span>${(r.date || '无日期').slice(5)} ${r.station || '未知站点'}</span>
+        <span>${(esc(r.date) || '无日期').slice(5)} ${esc(r.station) || '未知站点'}</span>
         <span class="amt">¥${moneyTrim(r.amount || 0)}</span>
       </div>
-      <div class="l2">${numF(r.liters || 0, 2)} L · 单价 ${r.liters ? numF((r.amount || 0) / r.liters, 2) : '-'} 元/L${r.check ? `<span class="badge warn">${r.check}</span>` : ''}</div>
+      <div class="l2">${numF(r.liters || 0, 2)} L · 单价 ${r.liters ? numF((r.amount || 0) / r.liters, 2) : '-'} 元/L${r.check ? `<span class="badge warn">${esc(r.check)}</span>` : ''}</div>
       <div class="editor">
         <div class="eg">
-          <div><label>日期</label><input data-k="date" value="${r.date || ''}"></div>
+          <div><label>日期</label><input data-k="date" value="${esc(r.date)}"></div>
           <div><label>实付(元)</label><input class="num" data-k="amount" value="${moneyTrim(r.amount || 0)}"></div>
         </div>
-        <div class="eg one"><div><label>加油站</label><input data-k="station" value="${r.station || ''}"></div></div>
+        <div class="eg one"><div><label>加油站</label><input data-k="station" value="${esc(r.station)}"></div></div>
         <div class="eg"><div><label>升数(L)</label><input class="num" data-k="liters" value="${numF(r.liters || 0, 2)}"></div>
         <div><label>&nbsp;</label><button class="del" style="width:100%;text-align:left">删除这条</button></div></div>
       </div>
@@ -1161,22 +1178,22 @@ function renderCharge() {
   $('#chargeList').innerHTML = list.map((r, i) => `
     <div class="item" data-i="${i}">
       <div class="l1">
-        <span>${(r.date || '无日期').slice(5)} ${r.platform || '未知'} · ${(r.station || '未知站点').slice(0, 12)}</span>
+        <span>${(esc(r.date) || '无日期').slice(5)} ${esc(r.platform) || '未知'} · ${(esc(r.station) || '未知站点').slice(0, 12)}</span>
         <span class="amt">¥${moneyTrim(r.amount || 0)}</span>
       </div>
-      <div class="l2">${numF(r.kwh || 0, 3)} 度 · ${r.kwh ? numF((r.amount || 0) / r.kwh, 3) : '-'} 元/度${r.check ? `<span class="badge warn">${r.check}</span>` : ''}</div>
+      <div class="l2">${numF(r.kwh || 0, 3)} 度 · ${r.kwh ? numF((r.amount || 0) / r.kwh, 3) : '-'} 元/度${r.check ? `<span class="badge warn">${esc(r.check)}</span>` : ''}</div>
       <div class="editor">
         <div class="eg">
-          <div><label>日期</label><input data-k="date" value="${r.date || ''}"></div>
+          <div><label>日期</label><input data-k="date" value="${esc(r.date)}"></div>
           <div><label>金额(元)</label><input class="num" data-k="amount" value="${moneyTrim(r.amount || 0)}"></div>
         </div>
         <div class="eg"><div><label>平台</label>
           <select data-k="platform">
-            ${['海红e充', '特来电', '会师e充', '其他'].map(p => `<option ${p === r.platform ? 'selected' : ''}>${p}</option>`).join('')}
+            ${['海红e充', '特来电', '会师e充', '其他'].map(p => `<option ${p === r.platform ? 'selected' : ''}>${esc(p)}</option>`).join('')}
           </select></div>
           <div><label>度数</label><input class="num" data-k="kwh" value="${numF(r.kwh || 0, 3)}"></div>
         </div>
-        <div class="eg one"><div><label>站点</label><input data-k="station" value="${r.station || ''}"></div></div>
+        <div class="eg one"><div><label>站点</label><input data-k="station" value="${esc(r.station)}"></div></div>
         <div class="l2"><button class="del">删除这条</button></div>
       </div>
     </div>`).join('');
@@ -1378,6 +1395,11 @@ $('#chargeAdd').addEventListener('click', () => {
 });
 
 /* ============ 导出图片 ============ */
+const EX_W = 1240, EX_PAD = 48, EX_ROW = 46, EX_COLW = EX_W - EX_PAD * 2;
+const EX_TOP = 190, EX_FOOT = 44;
+const EX_MAX_H = 3100;          // 单页高度上限：2 倍导出后约 1538 万像素，稳在 iOS 的 1670 万以内
+const EX_AREA_LIMIT = 16000000;
+
 function syncExportCounts() {
   $('#expInvN').textContent = state.invoice.records.length;
   $('#expFuelN').textContent = state.fuel.records.length;
@@ -1397,13 +1419,10 @@ function ellipsis(ctx, text, maxW) {
   return s + '…';
 }
 
-function buildSumImage() {
+/* 勾选项 → 各板块的列、行、合计文案；没勾/没数据返回 null */
+function collectSections() {
   const wantInv = $('#expInv').checked, wantFuel = $('#expFuel').checked, wantCharge = $('#expCharge').checked;
-  if (!wantInv && !wantFuel && !wantCharge) { toast('至少勾选一项'); return; }
-  const title = ($('#expTitleMonth').value || '').trim();
-  const W = 1240, PAD = 48, ROW = 46;
-  let SCALE = 2;
-  const COLW = W - PAD * 2;
+  if (!wantInv && !wantFuel && !wantCharge) { toast('至少勾选一项'); return null; }
   const sections = [];
 
   if (wantInv) {
@@ -1416,7 +1435,7 @@ function buildSumImage() {
       cols: [
         { w: 70, t: '序号', a: 'center' }, { w: 190, t: '日期', a: 'left' },
         { w: 330, t: '入口站', a: 'left' }, { w: 330, t: '出口站', a: 'left' },
-        { w: COLW - 920, t: '价税合计(元)', a: 'right' }
+        { w: EX_COLW - 920, t: '价税合计(元)', a: 'right' }
       ],
       rows,
       total: `共 ${state.invoice.records.length} 张　价税合计 ${money(sum)} 元`
@@ -1433,7 +1452,7 @@ function buildSumImage() {
       cols: [
         { w: 70, t: '序号', a: 'center' }, { w: 190, t: '日期', a: 'left' },
         { w: 500, t: '加油站', a: 'left' }, { w: 190, t: '升数(L)', a: 'right' },
-        { w: COLW - 950, t: '实付(元)', a: 'right' }
+        { w: EX_COLW - 950, t: '实付(元)', a: 'right' }
       ],
       rows,
       total: `共 ${state.fuel.records.length} 笔　升数合计 ${numF(L, 2)} L　实付合计 ${money(sum)} 元　均价 ${L ? numF(sum / L, 2) : '-'} 元/L`
@@ -1449,56 +1468,97 @@ function buildSumImage() {
       title: '三、充电费用明细',
       cols: [
         { w: 70, t: '序号', a: 'center' }, { w: 170, t: '日期', a: 'left' },
-        { w: 150, t: '平台', a: 'left' }, { w: COLW - 690, t: '站点', a: 'left' },
+        { w: 150, t: '平台', a: 'left' }, { w: EX_COLW - 690, t: '站点', a: 'left' },
         { w: 150, t: '度数', a: 'right' }, { w: 150, t: '金额(元)', a: 'right' }
       ],
       rows,
       total: `共 ${state.charge.records.length} 笔　充电量 ${numF(K, 3)} 度　金额合计 ${money(sum)} 元`
     });
   }
-  if (!sections.length || sections.every(s => !s.rows.length)) { toast('没有可导出的数据'); return; }
+  if (!sections.length || sections.every(s => !s.rows.length)) { toast('没有可导出的数据'); return null; }
+  return sections;
+}
 
-  // 计算高度
-  let H = 56 + 108; // 上下留白 + 标题区
-  sections.forEach(s => { H += 74 + 48 + s.rows.length * ROW + 62 + 28; });
-  H += 30;
+/* 一个板块在画布上占的高度：标题 46 + 表头 48 + 行 + 合计 + 间距 34 */
+function blockHeight(b) {
+  return 46 + 48 + b.rows.length * EX_ROW + 14 + (b.total ? 48 : 0) + 34;
+}
+function blocksHeight(blocks) {
+  return EX_TOP + blocks.reduce((a, b) => a + blockHeight(b), 0) + EX_FOOT;
+}
+function pickScale(h) {
+  let scale = 2;
+  while (scale > 1.01 && EX_W * scale * h * scale > EX_AREA_LIMIT) scale -= 0.25;
+  return scale;
+}
 
-  // iOS 画布有面积上限，超了就降分辨率
-  while (SCALE > 1 && W * SCALE * H * SCALE > 16000000) SCALE -= 0.25;
+/* 高度超一页时按行拆分，拆出来的续页重复表头、只在最后一块放合计 */
+function paginate(sections) {
+  const pages = [];
+  let cur = [], y = EX_TOP;
+  const flush = () => { pages.push(cur); cur = []; y = EX_TOP; };
+  sections.forEach(sec => {
+    let i = 0, first = true;
+    do {
+      const reserve = 46 + 48 + 14 + 48 + 34;          // 按带合计行预留
+      if (y + reserve + EX_ROW > EX_MAX_H) flush();
+      const can = Math.max(1, Math.floor((EX_MAX_H - y - reserve) / EX_ROW));
+      const rows = sec.rows.slice(i, i + can);
+      const isLast = i + rows.length >= sec.rows.length;
+      const block = {
+        title: first ? sec.title : sec.title + '（续）',
+        cols: sec.cols,
+        rows,
+        total: isLast ? sec.total : ''
+      };
+      cur.push(block);
+      y += blockHeight(block);
+      i += rows.length;
+      first = false;
+      if (!isLast) flush();
+    } while (i < sec.rows.length);
+  });
+  if (cur.length) pages.push(cur);
+  return pages;
+}
 
+function drawPage(blocks, scale, pageNo, pageTotal) {
+  const H = blocksHeight(blocks);
   const c = document.createElement('canvas');
-  c.width = W * SCALE; c.height = H * SCALE;
+  c.width = Math.round(EX_W * scale);
+  c.height = Math.round(H * scale);
   const ctx = c.getContext('2d');
-  ctx.scale(SCALE, SCALE);
-  ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, W, H);
+  ctx.scale(scale, scale);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, EX_W, H);
   ctx.textBaseline = 'middle';
 
-  // 标题区
+  const title = ($('#expTitleMonth').value || '').trim();
   ctx.fillStyle = '#111114';
   ctx.font = `600 40px ${FONT}`;
-  ctx.fillText(`${title} 费用汇总`, PAD, 76);
+  ctx.fillText(`${title} 费用汇总`, EX_PAD, 76);
   ctx.fillStyle = '#8A8A8E';
   ctx.font = `400 22px ${FONT}`;
   const now = new Date();
-  ctx.fillText(`导出时间 ${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`, PAD, 122);
+  ctx.fillText(`导出时间 ${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}` +
+    (pageTotal > 1 ? `　第 ${pageNo}/${pageTotal} 页` : ''), EX_PAD, 122);
   ctx.fillStyle = '#007AFF';
-  ctx.fillRect(PAD, 148, 96, 4);
+  ctx.fillRect(EX_PAD, 148, 96, 4);
 
-  let y = 190;
-  sections.forEach(s => {
-    // 章节标题
+  let y = EX_TOP;
+  blocks.forEach(b => {
+    ctx.textAlign = 'left';
     ctx.fillStyle = '#111114';
     ctx.font = `600 28px ${FONT}`;
-    ctx.fillText(s.title, PAD, y + 16);
+    ctx.fillText(b.title, EX_PAD, y + 16);
     y += 46;
 
     // 表头
     ctx.fillStyle = '#F2F2F7';
-    ctx.fillRect(PAD, y, COLW, 48);
-    ctx.fillStyle = '#6E6E73';
+    ctx.fillRect(EX_PAD, y, EX_COLW, 48);
     ctx.font = `500 21px ${FONT}`;
-    let x = PAD;
-    s.cols.forEach(col => {
+    let x = EX_PAD;
+    b.cols.forEach(col => {
       const tx = col.a === 'right' ? x + col.w - 14 : col.a === 'center' ? x + col.w / 2 : x + 14;
       ctx.textAlign = col.a === 'right' ? 'right' : col.a === 'center' ? 'center' : 'left';
       ctx.fillStyle = '#6E6E73';
@@ -1509,63 +1569,99 @@ function buildSumImage() {
 
     // 行
     ctx.font = `400 22px ${FONT}`;
-    s.rows.forEach((row, idx) => {
-      if (idx % 2 === 1) { ctx.fillStyle = '#FAFAFB'; ctx.fillRect(PAD, y, COLW, ROW); }
-      let cx = PAD;
+    b.rows.forEach((row, idx) => {
+      if (idx % 2 === 1) { ctx.fillStyle = '#FAFAFB'; ctx.fillRect(EX_PAD, y, EX_COLW, EX_ROW); }
+      let cx = EX_PAD;
       row.cells.forEach((cell, ci) => {
-        const col = s.cols[ci];
+        const col = b.cols[ci];
         const tx = col.a === 'right' ? cx + col.w - 14 : col.a === 'center' ? cx + col.w / 2 : cx + 14;
         ctx.textAlign = col.a === 'right' ? 'right' : col.a === 'center' ? 'center' : 'left';
         ctx.fillStyle = ci === row.cells.length - 1 ? '#111114' : '#3A3A3C';
-        ctx.fillText(ellipsis(ctx, cell, col.w - 28), tx, y + ROW / 2);
+        ctx.fillText(ellipsis(ctx, cell, col.w - 28), tx, y + EX_ROW / 2);
         cx += col.w;
       });
       ctx.strokeStyle = 'rgba(60,60,67,.10)';
       ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(PAD, y + ROW); ctx.lineTo(PAD + COLW, y + ROW); ctx.stroke();
-      y += ROW;
+      ctx.beginPath(); ctx.moveTo(EX_PAD, y + EX_ROW); ctx.lineTo(EX_PAD + EX_COLW, y + EX_ROW); ctx.stroke();
+      y += EX_ROW;
     });
 
     // 合计
     y += 14;
-    ctx.fillStyle = '#F2F2F7';
-    ctx.fillRect(PAD, y, COLW, 48);
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#111114';
-    ctx.font = `600 22px ${FONT}`;
-    ctx.fillText(ellipsis(ctx, s.total, COLW - 28), PAD + 14, y + 24);
-    y += 48 + 34;
+    if (b.total) {
+      ctx.fillStyle = '#F2F2F7';
+      ctx.fillRect(EX_PAD, y, EX_COLW, 48);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#111114';
+      ctx.font = `600 22px ${FONT}`;
+      ctx.fillText(ellipsis(ctx, b.total, EX_COLW - 28), EX_PAD + 14, y + 24);
+      y += 48;
+    }
+    y += 34;
   });
 
   // 页脚
   ctx.textAlign = 'center';
   ctx.fillStyle = '#C7C7CC';
   ctx.font = `400 18px ${FONT}`;
-  ctx.fillText('三合一票据整理　·　本地生成', W / 2, H - 26);
-
+  ctx.fillText('三合一票据整理　·　本地生成', EX_W / 2, H - 26);
   return c;
 }
 
-let lastBlob = null, lastName = '';
+/* 一张放得下就一张（自动选最高可用倍率）；实在放不下才分页 */
+function buildSumImages() {
+  const sections = collectSections();
+  if (!sections) return null;
+  const singleH = blocksHeight(sections);
+  if (EX_W * singleH <= EX_AREA_LIMIT) {
+    return [drawPage(sections, pickScale(singleH), 1, 1)];
+  }
+  const pages = paginate(sections);
+  return pages.map((blocks, i) => drawPage(blocks, pickScale(blocksHeight(blocks)), i + 1, pages.length));
+}
+
+let lastBlobs = [];
+let lastName = '费用汇总';
+let previewUrls = [];
+function clearPreviews() {
+  previewUrls.forEach(u => URL.revokeObjectURL(u));
+  previewUrls = [];
+  $('#expPreviews').innerHTML = '';
+}
+
 $('#expBuild').addEventListener('click', () => {
-  try {
-    const c = buildSumImage();
-    if (!c) return;
-    c.toBlob(b => {
-      if (!b) { toast('生成失败'); return; }
-      lastBlob = b;
-      lastName = `${($('#expTitleMonth').value || '汇总').trim()}费用汇总.png`;
-      const img = $('#expPreview');
-      img.src = URL.createObjectURL(b);
-      img.classList.add('on');
-      $('#expSaveWrap').style.display = 'flex';
-      toast('已生成，可保存到相册');
-    }, 'image/png');
-  } catch (e) { toast('生成失败：' + e.message); }
+  let canvases;
+  try { canvases = buildSumImages(); } catch (e) { toast('生成失败：' + e.message); return; }
+  if (!canvases) return;
+  const base = ($('#expTitleMonth').value || '汇总').trim() + '费用汇总';
+  Promise.all(canvases.map(c => new Promise(res => c.toBlob(res, 'image/png')))).then(blobs => {
+    if (blobs.some(b => !b)) { toast('图片太大没生成出来，先取消一个模块再试', 5000); return; }
+    clearPreviews();
+    lastBlobs = blobs;
+    lastName = base;
+    const wrap = $('#expPreviews');
+    blobs.forEach((b, i) => {
+      const url = URL.createObjectURL(b);
+      previewUrls.push(url);
+      const img = document.createElement('img');
+      img.className = 'preview on';
+      img.alt = base + (blobs.length > 1 ? ' 第' + (i + 1) + '页' : '');
+      img.src = url;
+      wrap.appendChild(img);
+    });
+    $('#expSaveWrap').style.display = 'flex';
+    toast(blobs.length > 1 ? `已生成 ${blobs.length} 张，逐张保存` : '已生成，可保存到相册');
+  });
 });
 $('#expSave').addEventListener('click', async () => {
-  if (!lastBlob) { toast('请先生成图片'); return; }
-  await saveBlob(lastBlob, lastName);
+  if (!lastBlobs.length) { toast('请先生成图片'); return; }
+  const files = lastBlobs.map((b, i) => new File([b],
+    lastName + (lastBlobs.length > 1 ? '-第' + (i + 1) + '页' : '') + '.png', { type: 'image/png' }));
+  if (navigator.canShare && navigator.canShare({ files })) {
+    try { await navigator.share({ files }); return; }
+    catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  for (const f of files) await saveBlob(f, f.name);
 });
 
 /* ============ 启动 ============ */
