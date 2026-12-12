@@ -26,8 +26,15 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
   touch-action:manipulation;overscroll-behavior:none;
   font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
   font-size:16px;-webkit-text-size-adjust:100%;}
-body{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
-header{padding:calc(14px + env(safe-area-inset-top)) 20px 10px;}
+body{padding-bottom:calc(84px + env(safe-area-inset-bottom));
+  -webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;
+  text-rendering:optimizeLegibility;font-synthesis:none;}
+header{padding:calc(14px + env(safe-area-inset-top)) 20px 10px;
+  position:sticky;top:0;z-index:25;background:var(--bg);}
+/* 主屏 App（standalone）里 iOS 状态栏下方有一条系统软模糊带，
+   标题再往下让一段，header 用实色底承住，滚动时也不会糊 */
+body.standalone header{padding-top:calc(34px + env(safe-area-inset-top));}
+header.scrolled{box-shadow:0 1px 0 var(--line);}
 h1{font-size:26px;line-height:1.2;margin:0 0 4px;letter-spacing:-.4px}
 .sub{color:var(--sub);font-size:13px}
 main{padding:0 16px}
@@ -1596,6 +1603,17 @@ if (location.protocol === 'file:') {
   d.className = 'warnbar';
   d.innerHTML = '<b>现在是用文件直接打开的</b><br>浏览器会限制识别引擎（Worker 与模型下载），加油/充电可能一直转不动。把这个页面放到 GitHub Pages 用 https 打开，或在本机用 http://127.0.0.1 访问就正常了。发票模块不受影响。';
   document.querySelector('main').prepend(d);
+}
+
+/* 页面往下滚时给固定头部一条极细分隔线，视觉上把标题区和内容分开 */
+window.addEventListener('scroll', () => {
+  const hd = document.querySelector('header');
+  if (hd) hd.classList.toggle('scrolled', (window.scrollY || 0) > 4);
+}, { passive: true });
+
+/* 主屏 App 形态：顶部额外避让（与「里程本」同一套处理） */
+if (navigator.standalone === true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)) {
+  document.body.classList.add('standalone');
 }
 
 /* Service Worker（有则用，无则忽略） */
