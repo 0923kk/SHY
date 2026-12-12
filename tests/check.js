@@ -102,7 +102,7 @@ vm.createContext(sandbox);
 console.log('\n[1] 加载脚本');
 try {
   vm.runInContext(
-    matched[1] + '\n;globalThis.__t={state,esc,safeName,newName,renderFuel,renderInvoice,saveState,buildSumImages,parseFuelText,parseChargeText,checkRow};',
+    matched[1] + '\n;globalThis.__t={state,esc,safeName,newName,renderFuel,renderInvoice,saveState,buildSumImages,parseFuelText,parseChargeText,checkRow,markRow,badStation,dropCounts:()=>({fuel:fuelDrop,charge:chargeDrop})};',
     sandbox, { filename: 'index.html <script>' });
   check('脚本执行无异常', true);
 } catch (e) {
@@ -257,8 +257,49 @@ const hhT = T.parseChargeText([
   '2026-12-05 16:2O   y19.01'
 ].join('\n'), '');
 check('时间里的 0 被认成字母 O 也不丢', hhT.length === 1 && hhT[0].amount === 19.01, hhT.length ? hhT[0].date + ' ¥' + hhT[0].amount : '没认出来');
+// 顶部只剩一行「订单时间」的碎片（上半截被裁掉）不该算漏单
+const frag = T.parseFuelText([
+  '订单时间                           2026-06-15 18:07:53',
+  '甘肃定西北川站',
+  '92号 车用汽油(VIB)                 #8.36/L',
+  'x 40.00L',
+  '实付总额: yx330.00',
+  '订单时间                           2026-06-16 09:00:00'
+].join('\n'));
+check('被裁剩一行的碎片不算漏单', frag.length === 1 && T.dropCounts().fuel === 0, '认出 ' + frag.length + ' 笔，丢 ' + T.dropCounts().fuel);
+// 日期彻底认不出来、但卡片内容完整 → 这才是真漏单，必须报
+const badDate = T.parseFuelText([
+  '甘肃定西北川站',
+  '92号 车用汽油(VIB)                 #8.36/L',
+  'x 41.00L',
+  '实付总额: yx340.00',
+  '订单时间                           2O26-06-12 11:00:00'
+].join('\n'));
+check('日期认不出来的真卡片算漏单', badDate.length === 0 && T.dropCounts().fuel === 1, '认出 ' + badDate.length + ' 笔，丢 ' + T.dropCounts().fuel);
 const hh3 = T.parseChargeText('海红e充超级充电站（彭家坪充电站）\n2026-11-07 09:10', '');
 check('只剩站点和日期的残卡不入库', hh3.length === 0, '识别 ' + hh3.length + ' 笔');
+
+// 会师详情页：标签和数字被表格拉到很远（实机 OCR 原文），钱包符号还被认成「羊」
+const HUISHI = [
+  '充电详情',
+  '站点名称    会宁县南十里铺生态异地搬迁点充电站',
+  '充电时长                                       23分26秒',
+  '充电量                                          13.3140度',
+  '充电开始时间                     2026-11-10 17:07:33',
+  '费用详情',
+  '充电费                                                    # 5.8582',
+  '服务费                                                    羊 2.6628',
+  '订单总额                                                  # 8.5210'
+].join('\n');
+const hs = T.parseChargeText(HUISHI, 'IMG_4808.jpg')[0] || {};
+check('会师详情页能读出订单总额', hs.amount === 8.52, '读到 ' + hs.amount);
+check('会师详情页的度数也准', hs.kwh === 13.314, '读到 ' + hs.kwh);
+const HS2 = HUISHI.split('\n').filter(l => !/订单总额/.test(l)).join('\n');
+const hs2 = T.parseChargeText(HS2, 'IMG_4808.jpg')[0] || {};
+check('没有订单总额时用充电费+服务费', Math.abs((hs2.amount || 0) - 8.52) < 0.01, '读到 ' + hs2.amount);
+// 站名三种版面都救不回来 → 至少标出来
+const junk = T.parseChargeText('会个八新能源翟能综仕朋夺中卜 兴站点名称 伟伟县新能源圈能痛合服务丨心西元\n充电量 12.78度\n订单总额 9.46', 'x.jpg')[0] || {};
+check('乱码站名被标成站名可疑', T.markRow(junk, '度').check === '站名可疑', junk.check || '-');
 
 /* ---------- 8. 存储写满 ---------- */
 console.log('\n[8] 存储写满');
