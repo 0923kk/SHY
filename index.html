@@ -498,7 +498,9 @@ function listHead(s) {
   return m;
 }
 
+let listDrop = 0;   // 列表式截图里「有金额但数量列没读出来」的行数
 function parseListRows(text) {
+  listDrop = 0;
   const lines = splitLines(text);
   const out = [];
   const nowY = new Date().getFullYear();
@@ -524,7 +526,7 @@ function parseListRows(text) {
       if (p) price = parseFloat(p[1]);
       break;
     }
-    if (!qty) continue;
+    if (!qty) { if (amount) listDrop++; continue; }   // 有金额没升数：多半那列没读出来
     // 0 元行（平台赠送/抵扣）也保留，用户可自行删除
     if (kind === 'L') qty = fixLitersByPrice(qty, amount, price);
     // 截图里本身印着荒唐单价（如 0.08 元/L）就当没有单价，避免误判
@@ -545,10 +547,17 @@ function parseListRows(text) {
   return out;
 }
 
+/* 「本该认出来却丢了」的卡片数：只在日期都救不回来时 +1。
+   截图被裁剩一半的碎片不算，否则每张图底部那张都会误报。 */
+let fuelDrop = 0, chargeDrop = 0;
+
 function parseFuelText(text) {
+  fuelDrop = 0;
   // 充电截图误放进加油文件夹时，别当成加油记录
   if (/充\s*电/.test(text) && !/实\s*付\s*总\s*额|加\s*油/.test(text)) return [];
-  const listed = parseListRows(text).filter(r => r.kind === 'L');
+  const listedRows = parseListRows(text);
+  if (listedRows.length) fuelDrop = listDrop;
+  const listed = listedRows.filter(r => r.kind === 'L');
   if (listed.length) {
     return listed.map(r => ({ date: r.date, time: '', station: r.station, liters: r.qty, amount: r.amount, price: r.price }));
   }
@@ -575,7 +584,7 @@ function parseFuelText(text) {
         if (date) break;
       }
     }
-    if (!date) return;
+    if (!date) { if (amountLike(region)) fuelDrop++; return; }
     const tm = anchorLine.match(/(\d{1,2}:\d{2}(?::\d{2})?)/);
     const time = tm ? tm[1] : '';
 
@@ -607,6 +616,12 @@ function parseFuelText(text) {
   return out;
 }
 
+/* 卡片区域里有没有「金额/升数」这类实质内容（用来区分真卡片和被裁的碎片） */
+function amountLike(region) {
+  const r = String(region || '');
+  return /实\s*付/.test(r) || /[¥￥]/.test(r) || /[x×X*]\s*[\d,]+(?:\.\d+)?\s*[lL升]/.test(r);
+}
+
 /* ---- 充电截图解析 ---- */
 function detectPlatform(text, path) {
   const p = (path || '') + ' ' + (text || '');
@@ -620,11 +635,13 @@ function detectPlatform(text, path) {
 }
 
 function parseChargeText(text, path) {
+  chargeDrop = 0;
   const lines = splitLines(text);
   const t = lines.join('\n');
   let platform = detectPlatform(t, path);
 
   // 0) 列表式截图（「10-09 海红e充 · 站名 ¥23.47」+「32.592 度 · 0.720 元/度」）
+  chargeDrop = listDrop;
   const listed = parseListRows(text).filter(r => r.kind === '度');
   const listStyle = /单\s*价\s*[\d.]+\s*元\s*[\/／]?\s*度/.test(t);
   if (listed.length || listStyle) {
@@ -646,9 +663,21 @@ function parseChargeText(text, path) {
     const km = t.match(/充\s*电\s*量\s*[:：]?\s*([\d.]+)/) || t.match(/([\d.]+)\s*度/);
     if (km) kwh = parseFloat(km[1]);
     let amount = 0;
-    const am = t.match(/实\s*际\s*支\s*付[^\d\n]{0,8}?(\d[\d.]*)/)
-      || t.match(/订\s*单\s*总\s*额[^\d\n]{0,8}?(\d[\d.]*)/);
+    // 标签和数字之间常被拉出一大段空白（表格右对齐），所以间隔放宽到 60 个字符
+    const am = t.match(/(?:实\s*际\s*支\s*付|实\s*付\s*金\s*额|支\s*付\s*金\s*额)[^\d\n]{0,60}?(\d[\d.]*)/)
+      || t.match(/订\s*单\s*总\s*额[^\d\n]{0,60}?(\d[\d.]*)/);
     if (am) amount = parseFloat(am[1].replace(/,/g, ''));
+    if (!amount) {
+      // 没印总额时用「充电费 + 服务费」相加，别让旁边单独的金额（如只读到服务费）冒充
+      const cf = t.match(/充\s*电\s*费[^\d\n]{0,60}?(\d[\d.]*)/);
+      const sf = t.match(/服\s*务\s*费[^\d\n]{0,60}?(\d[\d.]*)/);
+      if (cf && sf) amount = parseFloat(cf[1].replace(/,/g, '')) + parseFloat(sf[1].replace(/,/g, ''));
+      else if (cf) amount = parseFloat(cf[1].replace(/,/g, ''));
+    }
+    if (!amount) {
+      const ym = t.match(/[¥￥羊]\s*(\d[\d.]*)/);
+      if (ym) amount = parseFloat(ym[1].replace(/,/g, ''));
+    }
     let date = '';
     const dm = t.match(/充\s*电\s*开\s*始\s*时\s*间\s*[:：]?\s*(20\d{2})\D{1,3}(\d{1,2})\D{1,3}(\d{1,2})/) || t.match(/(20\d{2})[-–—/](\d{1,2})[-–—/](\d{1,2})/);
     if (dm) date = normalizeDate(dm[1], dm[2], dm[3]);
@@ -724,7 +753,7 @@ function parseChargeText(text, path) {
         }
       }
       if (!date) date = pickDate(back.join(' '));   // 时间带噪点时的兜底
-      if (!date) return;
+      if (!date) { chargeDrop++; return; }
       out.push({ platform: '特来电', date, station, kwh, amount: amountHere });
     });
     return out;
@@ -792,6 +821,12 @@ function checkRow(r, unit) {
   return r;
 }
 function setQty(r, unit, v) { if (unit === 'L') r.liters = v; else r.kwh = v; }
+/* 校验之后再看站名：三种版面都救不回来时至少标出来，别让乱码站名混进汇总 */
+function markRow(r, unit) {
+  checkRow(r, unit);
+  if (!r.check && badStation(r.station)) r.check = '站名可疑';
+  return r;
+}
 
 /* ---- 去重键 ---- */
 function fuelKey(r) { return [r.date, r.time, r.station, money(r.amount), numF(r.liters || 0, 2)].join('|'); }
@@ -1062,14 +1097,19 @@ async function recognizeFile(f, kind, path, onProg) {
     if (/引擎|脚本|模型/.test(e.message || '')) throw e;
     return [];
   }
-  const parse = t => kind === 'fuel' ? parseFuelText(t) : parseChargeText(t, path);
+  const parse = t => {
+    const rs = kind === 'fuel' ? parseFuelText(t) : parseChargeText(t, path);
+    try { rs.drop = kind === 'fuel' ? fuelDrop : chargeDrop; } catch (e) {}
+    return rs;
+  };
   let recs = parse(text);
-  // 没结果、或有金额读成 0 的，换「单块」模式再试一次
-  const poor = rs => !rs.length || rs.filter(r => r.amount > 0).length < rs.length;
-  if (poor(recs)) {
+  // 没结果、或有金额/数量读成 0 的，换「单块」模式再试一次
+  // （整行被 OCR 吞掉是常见现象，例如「充电电量: 11.000度」那一行，只有换版面才补得回来）
+  const lacking = rs => rs.filter(r => !r.amount || (kind === 'fuel' ? !r.liters : !r.kwh)).length;
+  if (!recs.length || lacking(recs) > 0) {
     try {
       const recs2 = parse(await ocrFilePsm(f, null, '6'));
-      if (recs2.filter(r => r.amount > 0).length > recs.filter(r => r.amount > 0).length) recs = recs2;
+      if (lacking(recs2) < lacking(recs)) recs = recs2;
     } catch (e) {}
   }
   // 站名被读成「标签+数值混排」时，换「逐行」模式再认一次
@@ -1079,12 +1119,9 @@ async function recognizeFile(f, kind, path, onProg) {
       if (recs3.length >= recs.length && !recs3.some(r => badStation(r.station))) recs = recs3;
     } catch (e) {}
   }
-  recs.forEach(r => checkRow(r, kind === 'fuel' ? 'L' : '度'));
-  // 图里明明有 N 个「订单时间」，却只认出 M 笔 → 有卡片被跳过了，别让它静默丢失
-  if (kind === 'fuel') {
-    const anchors = (String(text).match(/订单时间/g) || []).length;
-    if (anchors > recs.length) { try { recs.miss = anchors - recs.length; } catch (e) {} }
-  }
+  recs.forEach(r => markRow(r, kind === 'fuel' ? 'L' : '度'));
+  // 有卡片因为日期认不出来被跳过 → 提示出来，别静默丢失
+  if (recs.drop) { try { recs.miss = recs.drop; } catch (e) {} }
   return recs;
 }
 
@@ -1140,8 +1177,11 @@ async function runOcrBatch(files, kind) {
     saveState(); kind === 'fuel' ? renderFuel() : renderCharge();
     setProg(pid, tid, imgs.length, imgs.length, '完成');
     setTimeout(() => setProg(pid, tid, 0, 0), 1600);
-    const flagged = (kind === 'fuel' ? state.fuel.records : state.charge.records).filter(r => r.check).length;
-    toast(`识别到 ${got} 笔，新增 ${added} 笔${fail ? '，' + fail + ' 张未识别' : ''}${missed ? '，另有 ' + missed + ' 笔疑似没认出（截图可能被裁或模糊）' : ''}${flagged ? '，' + flagged + ' 笔单价×数量≠金额已标出' : ''}`, 3200);
+    const flagged = (kind === 'fuel' ? state.fuel.records : state.charge.records).filter(r => r.check);
+    const byFlag = {};
+    flagged.forEach(r => { byFlag[r.check] = (byFlag[r.check] || 0) + 1; });
+    const flagTxt = Object.keys(byFlag).map(k => byFlag[k] + ' 笔' + k).join('、');
+    toast(`识别到 ${got} 笔，新增 ${added} 笔${fail ? '，' + fail + ' 张未识别' : ''}${missed ? '，另有 ' + missed + ' 笔疑似没认出（截图可能被裁或模糊）' : ''}${flagged.length ? '，' + flagTxt + ' 已标出' : ''}`, 3600);
   } catch (e) {
     setProg(pid, tid, 0, 0);
     $('#pageSub').textContent = '识别没跑起来，原因见下方提示';
