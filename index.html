@@ -410,6 +410,19 @@ function splitLines(text) {
 }
 const DATE_LINE = /(20\d{2})\s*[-–—/.年]\s*(\d{1,2})\s*[-–—/.月]\s*(\d{1,2})(?!\d)/;
 
+/* 日期里常混进 OCR 噪点（「2026-06-~27」「2026.06—27」「2026-06- 27」），
+   先按标准格式找，找不到再允许分隔符之间夹 1~3 个非数字字符，月份/日做范围校验。
+   少一个字符就整张卡片被丢掉，所以这里必须宽松。 */
+function pickDate(s) {
+  const t = String(s || '');
+  let m = t.match(DATE_LINE);
+  if (!m) m = t.match(/(20\d{2})[^\d]{1,3}(\d{1,2})[^\d]{1,3}(\d{1,2})(?!\d)/);
+  if (!m) return '';
+  const mo = +m[2], da = +m[3];
+  if (mo < 1 || mo > 12 || da < 1 || da > 31) return '';
+  return normalizeDate(m[1], mo, da);
+}
+
 /* 取一行里最靠右的金额（OCR 常把 ¥ 认成 y/x/#/*） */
 function lastMoney(line) {
   const ms = String(line || '').match(/\d[\d,]*(?:\.\d{1,3})?/g);
@@ -422,6 +435,13 @@ function lastMoney(line) {
     return Math.round(v * 100) / 100;
   }
   return 0;
+}
+/* 把日期、时间从一行里抹掉，避免「15:20」里的 20 被当成金额 */
+function stripDT(s) {
+  return String(s || '')
+    .replace(/(20\d{2})[^\d]{1,3}(\d{1,2})[^\d]{1,3}(\d{1,2})/g, ' ')
+    .replace(/\d{1,2}\s*[:：]\s*\d{2}(?::\d{2})?/g, ' ')
+    .replace(/\d{1,2}\s*月\s*\d{1,2}\s*日?/g, ' ');
 }
 function tidyStation(s) {
   let v = String(s || '').replace(/^[^\u4e00-\u9fa5A-Za-z]+/, '').replace(/[>〉》]/g, ' ')
@@ -537,7 +557,7 @@ function parseFuelText(text) {
   const lines = splitLines(text);
   const anchors = [];
   lines.forEach((l, i) => {
-    if (/订单时间/.test(l) || (DATE_LINE.test(l) && /\d{1,2}:\d{2}/.test(l))) anchors.push(i);
+    if (/订单时间/.test(l) || (/\d{1,2}:\d{2}/.test(l) && pickDate(l))) anchors.push(i);
   });
   const out = [];
   let prev = -1;
@@ -547,15 +567,21 @@ function parseFuelText(text) {
     const region = regionLines.join('\n');
     prev = a;
 
-    const dm = anchorLine.match(DATE_LINE);
-    if (!dm) return;
-    const date = normalizeDate(dm[1], dm[2], dm[3]);
+    let date = pickDate(anchorLine);
+    if (!date) {
+      // 日期没认全时别丢整张卡片：先宽松匹配，再往卡片区域里回看两行
+      for (let k = regionLines.length - 1; k >= 0 && k >= regionLines.length - 3; k--) {
+        date = pickDate(regionLines[k]);
+        if (date) break;
+      }
+    }
+    if (!date) return;
     const tm = anchorLine.match(/(\d{1,2}:\d{2}(?::\d{2})?)/);
     const time = tm ? tm[1] : '';
 
     let amount = 0;
     const am = region.match(/实\s*付[^\d\n]{0,10}?(\d[\d,]*(?:\.\d{1,2})?)/)
-      || region.match(/[¥￥$*#@yYxX]?\s*(\d[\d,]*\.\d{2})(?!\s*\/)/);
+      || region.match(/[¥￥$*#@yYxX]?\s*(\d[\d,]*\.\d{2})(?!\s*(?:\/|\u5347|[lL](?![a-zA-Z])))/);
     if (am) amount = parseFloat(am[1].replace(/,/g, ''));
 
     let liters = 0;
@@ -573,7 +599,9 @@ function parseFuelText(text) {
       const m = l.match(/([\u4e00-\u9fa5A-Za-z0-9（）()·\-]{2,26}?(?:加油站|站))/);
       if (m) { station = m[1].trim(); break; }
     }
-    if (!station && !amount && !liters) return;
+    // 截图被裁掉时可能只剩站点一行（没有金额也没有升数），这种残卡不入库，
+    // 完整的同一笔自然会在另一张截图里认出来，去重键保证不会重复
+    if (!amount && !liters) return;
     out.push({ date, time, station, liters, amount: Math.round(amount * 100) / 100, price: pm ? parseFloat(pm[1]) : 0 });
   });
   return out;
@@ -633,23 +661,31 @@ function parseChargeText(text, path) {
     const out = [];
     let prev = -1;
     lines.forEach((l, i) => {
-      const dm = l.match(/(20\d{2})\D{1,3}(\d{1,2})\D{1,3}(\d{1,2})\s+\d{1,2}:\d{2}/);
-      if (!dm) return;
+      // 日期用宽松的 pickDate：OCR 常把「2026-11-01」读成「2026-11-~01」，
+      // 以前严格要求「日期 空格 时间」才认，噪点一来整张卡片就静默丢了。
+      const dt = pickDate(l);
+      const tm = /\d{1,2}\s*[:：]\s*\d{2}/.test(l);
+      if (!dt) return;
+      if (!tm && !lastMoney(stripDT(l))) return;   // 只有日期的标题行，不是卡片
       const regionLines = lines.slice(prev + 1, i + 1);
       prev = i;
       const region = regionLines.join('\n');
       let kwh = 0;
       const km = region.match(/([\d.]+)\s*度/);
       if (km) kwh = parseFloat(km[1]);
-      let amount = lastMoney(l) || lastMoney(regionLines[regionLines.length - 1] || '');
+      let price = 0;
+      const pm = region.match(/([\d.]+)\s*元\s*[\/／]?\s*度/);
+      if (pm) price = parseFloat(pm[1]);
+      // 先把日期和时间从行里剥掉再找金额，否则「15:20」会被当成 20 元
+      let amount = lastMoney(stripDT(l)) || lastMoney(stripDT(regionLines[regionLines.length - 1] || ''));
       let station = '';
       for (const rl of regionLines) {
         if (/充电时长|充电电量|度|[¥￥]/.test(rl)) continue;
         if (/站/.test(rl)) { station = tidyStation(rl); break; }
       }
       if (!station) station = findStationName(regionLines);
-      if (!station && !amount) return;
-      out.push({ platform: '海红e充', date: normalizeDate(dm[1], dm[2], dm[3]), station, kwh, amount: Math.round(amount * 100) / 100 });
+      if (!amount && !kwh) return;   // 只剩站名的残卡（截图被裁）不入库
+      out.push({ platform: '海红e充', date: dt, station, kwh, price, amount: Math.round(amount * 100) / 100 });
     });
     return out;
   }
@@ -687,6 +723,7 @@ function parseChargeText(text, path) {
           station = tidyStation(s);
         }
       }
+      if (!date) date = pickDate(back.join(' '));   // 时间带噪点时的兜底
       if (!date) return;
       out.push({ platform: '特来电', date, station, kwh, amount: amountHere });
     });
@@ -726,7 +763,10 @@ function checkRow(r, unit) {
   const dec = unit === 'L' ? 2 : 3;
   const round = v => Math.round(v * Math.pow(10, dec)) / Math.pow(10, dec);
   r.check = '';
-  if (!amt) return r;                        // 0 元（赠送/抵扣）不参与校验
+  if (!amt) {
+    if (qty) r.check = '缺金额';   // 有升数没金额：多半是截图把「实付总额」裁掉了
+    return r;                      // 0 元（赠送/抵扣）不参与校验
+  }
   if (!qty) {
     if (price) { setQty(r, unit, round(amt / price)); r.fixed = 1; }
     else r.check = '缺数量';
@@ -1040,6 +1080,11 @@ async function recognizeFile(f, kind, path, onProg) {
     } catch (e) {}
   }
   recs.forEach(r => checkRow(r, kind === 'fuel' ? 'L' : '度'));
+  // 图里明明有 N 个「订单时间」，却只认出 M 笔 → 有卡片被跳过了，别让它静默丢失
+  if (kind === 'fuel') {
+    const anchors = (String(text).match(/订单时间/g) || []).length;
+    if (anchors > recs.length) { try { recs.miss = anchors - recs.length; } catch (e) {} }
+  }
   return recs;
 }
 
@@ -1057,7 +1102,7 @@ async function runOcrBatch(files, kind) {
     t.textContent = txt;
   };
   setProg(pid, tid, 0, imgs.length, '准备引擎…');
-  let got = 0, added = 0, fail = 0;
+  let got = 0, added = 0, fail = 0, missed = 0;
   try {
     for (let i = 0; i < imgs.length; i++) {
       const f = imgs[i];
@@ -1072,6 +1117,7 @@ async function runOcrBatch(files, kind) {
         });
       } catch (e) { throw e; }
       if (!recs.length) { fail++; continue; }
+      missed += recs.miss || 0;
       if (kind === 'fuel') {
         const seen = new Set(state.fuel.records.map(fuelKey));
         recs.forEach(r => {
@@ -1095,7 +1141,7 @@ async function runOcrBatch(files, kind) {
     setProg(pid, tid, imgs.length, imgs.length, '完成');
     setTimeout(() => setProg(pid, tid, 0, 0), 1600);
     const flagged = (kind === 'fuel' ? state.fuel.records : state.charge.records).filter(r => r.check).length;
-    toast(`识别到 ${got} 笔，新增 ${added} 笔${fail ? '，' + fail + ' 张未识别' : ''}${flagged ? '，' + flagged + ' 笔单价×数量≠金额已标出' : ''}`, 3200);
+    toast(`识别到 ${got} 笔，新增 ${added} 笔${fail ? '，' + fail + ' 张未识别' : ''}${missed ? '，另有 ' + missed + ' 笔疑似没认出（截图可能被裁或模糊）' : ''}${flagged ? '，' + flagged + ' 笔单价×数量≠金额已标出' : ''}`, 3200);
   } catch (e) {
     setProg(pid, tid, 0, 0);
     $('#pageSub').textContent = '识别没跑起来，原因见下方提示';
