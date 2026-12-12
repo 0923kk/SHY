@@ -1,0 +1,183 @@
+// 三合一票据整理 · 本地自测
+//
+// 用法：在 App 目录里执行 `node tests/check.js`（也可以在后面跟一个 index.html 路径）
+// 它用假的 DOM / Canvas 把 index.html 里的脚本跑起来，验证：
+//   1. 脚本能完整加载，没有语法或初始化异常
+//   2. OCR 文本、文件名拼进 innerHTML 时做了转义（不会打乱行结构、不会截断属性）
+//   3. 重命名时过滤掉文件名非法字符
+//   4. 导出长图始终不超过 iOS 的画布面积上限，放不下会自动分页
+//   5. 存储写满时 saveState 返回 false 并提示，而不是静默丢掉
+//
+// 不需要装任何依赖，Node 18+ 直接跑。这个目录不参与线上运行，可以不上传。
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const file = process.argv[2] || path.join(__dirname, '..', 'index.html');
+const html = fs.readFileSync(file, 'utf8');
+const matched = html.match(/<script>([\s\S]*?)<\/script>/);
+if (!matched) {
+  console.error('没找到 <script> 块，确认传的是完整的 index.html');
+  process.exit(1);
+}
+
+let fails = 0;
+function check(name, ok, detail) {
+  console.log((ok ? '  ✓ ' : '  ✗ ') + name + (detail ? '  ' + detail : ''));
+  if (!ok) fails++;
+}
+
+/* ---------- 假环境：够 index.html 跑起来就行 ---------- */
+const canvases = [];
+function makeCtx2d() {
+  const ctx = {};
+  ['fillRect', 'strokeRect', 'fillText', 'beginPath', 'moveTo', 'lineTo', 'stroke', 'arcTo',
+    'closePath', 'fill', 'save', 'restore', 'scale', 'setTransform', 'drawImage', 'clearRect',
+    'translate', 'rotate'].forEach(k => { ctx[k] = () => {}; });
+  ctx.measureText = s => ({ width: String(s == null ? '' : s).length * 12 });
+  return ctx;
+}
+function makeEl(tag) {
+  const el = {
+    tagName: String(tag || 'div').toUpperCase(),
+    style: {}, dataset: {}, children: [],
+    classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
+    addEventListener() {}, removeEventListener() {},
+    appendChild(c) { this.children.push(c); return c; },
+    prepend() {}, remove() {}, click() {}, focus() {}, blur() {}, closest() { return null; },
+    querySelector() { return makeEl('div'); }, querySelectorAll() { return []; },
+    getContext() { return makeCtx2d(); },
+    setAttribute() {}, getAttribute() { return null; },
+    textContent: '', innerHTML: '', value: '', checked: true,
+    files: [], width: 0, height: 0, style_display: ''
+  };
+  if (el.tagName === 'CANVAS') canvases.push(el);
+  return el;
+}
+const elCache = new Map();
+function el(sel) {
+  if (!elCache.has(sel)) elCache.set(sel, makeEl('div'));
+  return elCache.get(sel);
+}
+const doc = {
+  querySelector: el,
+  querySelectorAll: () => [],
+  createElement: makeEl,
+  addEventListener() {}, readyState: 'complete',
+  body: makeEl('body'), head: makeEl('head'),
+  documentElement: makeEl('html')
+};
+
+const store = {};
+let failWrites = false;
+const sandbox = {
+  document: doc,
+  navigator: { canShare: null, standalone: false, userAgent: 'node' },
+  localStorage: {
+    getItem: k => (k in store ? store[k] : null),
+    setItem: (k, v) => {
+      if (failWrites) { const e = new Error('QuotaExceededError'); e.name = 'QuotaExceededError'; throw e; }
+      store[k] = String(v);
+    },
+    removeItem: k => { delete store[k]; }
+  },
+  location: { protocol: 'https:', href: 'https://0923kk.github.io/SHY/', search: '' },
+  console, setTimeout, clearTimeout, setInterval, clearInterval,
+  Date, Math, JSON, String, Number, Boolean, Array, Object, RegExp, Promise, Map, Set, WeakMap,
+  isNaN, parseFloat, parseInt, encodeURIComponent, decodeURIComponent,
+  TextEncoder, TextDecoder, Blob: class Blob {}, File: class File {},
+  URL: { createObjectURL: () => 'blob:x', revokeObjectURL() {} },
+  matchMedia: () => ({ matches: false, addEventListener() {} }),
+  Tesseract: null, fetch: () => Promise.reject(new Error('offline'))
+};
+sandbox.window = sandbox;
+sandbox.self = sandbox;
+sandbox.window.scrollTo = () => {};
+sandbox.window.addEventListener = () => {};
+sandbox.window.removeEventListener = () => {};
+vm.createContext(sandbox);
+
+console.log('\n[1] 加载脚本');
+try {
+  vm.runInContext(
+    matched[1] + '\n;globalThis.__t={state,esc,safeName,newName,renderFuel,renderInvoice,saveState,buildSumImages};',
+    sandbox, { filename: 'index.html <script>' });
+  check('脚本执行无异常', true);
+} catch (e) {
+  check('脚本执行无异常', false, e.message);
+  process.exit(1);
+}
+const T = sandbox.__t;
+
+/* ---------- 2. 转义 ---------- */
+console.log('\n[2] 文本转义');
+check('esc() 转义五个特殊字符', T.esc('a"b<c>d&e\'f') === 'a&quot;b&lt;c&gt;d&amp;e&#39;f', T.esc('a"b<c>d&e\'f'));
+T.state.fuel.records = [{ date: '2026-12-01', station: '中石油" onload="alert(1)', liters: 30, amount: 200, check: '' }];
+T.state.invoice.records = [{ date: '2026-12-01', entry: 'A<script>', exit: 'B', amount: 12, file: 'x.pdf', pages: 1 }];
+try {
+  T.renderFuel(); T.renderInvoice();
+  const fuelHtml = el('#fuelList').innerHTML;
+  const invHtml = el('#invList').innerHTML;
+  check('加油列表不产生可执行属性', fuelHtml.indexOf('&quot;') >= 0 && fuelHtml.indexOf('" onload=') < 0);
+  check('发票列表不产生裸标签', invHtml.indexOf('&lt;script&gt;') >= 0 && invHtml.indexOf('<script>') < 0);
+} catch (e) {
+  check('加油/发票列表渲染', false, e.message);
+}
+
+/* ---------- 3. 文件名过滤 ---------- */
+console.log('\n[3] 导出文件名');
+const name = T.newName({ date: '2026-12-01', entry: '兰州/东:站', exit: 'A*B' });
+check('非法字符被去掉', name === '2026-12-01·兰州东站-AB.pdf', name);
+check('超长站名被截断', T.safeName('一二三四五六七八九十一二三四五六七八九十多余').length <= 20);
+
+/* ---------- 4. 导出分页与画布上限 ---------- */
+console.log('\n[4] 导出长图');
+const AREA = 16000000, MAXH = 3100, W = 1240;
+function rows(n) {
+  return Array.from({ length: n }, (_, i) => ({
+    date: '2026-12-' + String((i % 28) + 1).padStart(2, '0'),
+    station: '测试加油站' + i, entry: '入口' + i, exit: '出口' + i,
+    platform: '海红e充', liters: 30, kwh: 20, amount: 200, file: 'f' + i + '.pdf', pages: 1
+  }));
+}
+function run(label, inv, fuel, charge, expectMulti) {
+  canvases.length = 0;
+  T.state.invoice.records = rows(inv);
+  T.state.fuel.records = rows(fuel);
+  T.state.charge.records = rows(charge);
+  let pages;
+  try { pages = T.buildSumImages(); } catch (e) { check(label, false, e.message); return; }
+  if (!pages || !pages.length) { check(label, false, '没有生成任何图片'); return; }
+  const info = pages.map(c => {
+    const scale = c.width / W;
+    return { w: c.width, h: c.height, scale: scale, area: c.width * c.height, cssH: c.height / scale };
+  });
+  const overArea = info.filter(x => x.area > AREA);
+  // 单图的限制是总面积（一张长图可以很高）；分页后每页还要受单页高度上限约束
+  const tooTall = pages.length > 1 ? info.filter(x => x.cssH > MAXH + 0.5) : [];
+  const badScale = info.filter(x => x.scale < 1 || x.scale > 2 || Math.abs(x.scale * 4 - Math.round(x.scale * 4)) > 1e-6);
+  check(label, !overArea.length && !tooTall.length && !badScale.length,
+    pages.length + ' 页 ' + info.map(x => x.w + 'x' + x.h + '@' + x.scale + 'x').join(' '));
+  if (expectMulti !== undefined) check(label + ' → 页数符合预期', expectMulti ? pages.length > 1 : pages.length === 1, pages.length + ' 页');
+}
+run('常规量 20/30/15', 20, 30, 15, false);
+run('中等量 60/80/60', 60, 80, 60);
+run('超大量 300/300/300', 300, 300, 300, true);
+run('只有加油 500 条', 0, 500, 0, true);
+run('只有发票 10 条', 10, 0, 0, false);
+
+/* ---------- 5. 存储写满 ---------- */
+console.log('\n[5] 存储写满');
+failWrites = true;
+let ret, threw = null;
+try { ret = T.saveState(); } catch (e) { threw = e; }
+check('saveState 不抛异常', !threw, threw && threw.message);
+check('saveState 返回 false', ret === false, String(ret));
+check('提示里说明没存进去', String(el('#toast').textContent).indexOf('没能存进本机') >= 0, String(el('#toast').textContent));
+failWrites = false;
+check('恢复后能正常保存', T.saveState() === true);
+
+console.log(fails ? '\n有 ' + fails + ' 项没过\n' : '\n全部通过\n');
+process.exit(fails ? 1 : 0);
