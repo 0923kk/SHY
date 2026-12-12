@@ -102,7 +102,7 @@ vm.createContext(sandbox);
 console.log('\n[1] 加载脚本');
 try {
   vm.runInContext(
-    matched[1] + '\n;globalThis.__t={state,esc,safeName,newName,renderFuel,renderInvoice,saveState,buildSumImages};',
+    matched[1] + '\n;globalThis.__t={state,esc,safeName,newName,renderFuel,renderInvoice,saveState,buildSumImages,parseFuelText,parseChargeText,checkRow};',
     sandbox, { filename: 'index.html <script>' });
   check('脚本执行无异常', true);
 } catch (e) {
@@ -168,8 +168,100 @@ run('超大量 300/300/300', 300, 300, 300, true);
 run('只有加油 500 条', 0, 500, 0, true);
 run('只有发票 10 条', 10, 0, 0, false);
 
-/* ---------- 5. 存储写满 ---------- */
-console.log('\n[5] 存储写满');
+/* ---------- 5. 加油卡片解析（真实 OCR 文本，含日期噪点） ---------- */
+console.log('\n[5] 加油卡片解析');
+// 这段是 iPhone 上一张多卡片截图的真实识别结果：第二张卡片的日期被认成
+// 「2026-06-~27」，旧版因为日期匹配失败把整张卡片丢掉了。
+const FUEL_OCR = [
+  '订单',
+  '加油订单                加气订单',
+  '甘肃兰州安宁费家营站 (气) >      已完成',
+  '囚  92号 车用汽油(VIB)                 #7.94/L',
+  'X 46.6L',
+  '实付总额: yx370.00',
+  '支付方式                   e享加油',
+  '车牌信息',
+  '订单时间                           2026-06-30 14:59:55',
+  '甘肃武威G30安门服务区A站 >      已完成',
+  '囚  92号 车用汽油(VIB)                 y7.94/L',
+  'x 68.14L',
+  '实付总额: y541.00',
+  '支付方式                   e享加油',
+  '车牌信息',
+  '订单时间                          2026-06-~27 22:05:29'
+].join('\n');
+let fuelRecs = [];
+try { fuelRecs = T.parseFuelText(FUEL_OCR); } catch (e) { check('解析不抛异常', false, e.message); }
+check('一张截图里的两笔都认出来', fuelRecs.length === 2, '识别 ' + fuelRecs.length + ' 笔');
+const anmen = fuelRecs.find(r => r.station.indexOf('安门') >= 0);
+check('日期带噪点的那笔没被丢掉', !!anmen, anmen ? anmen.date + ' ' + anmen.station : '缺失');
+if (anmen) {
+  check('金额/升数/日期都对', anmen.amount === 541 && Math.abs(anmen.liters - 68.14) < 0.01 && anmen.date === '2026-06-27',
+    anmen.date + ' ¥' + anmen.amount + ' ' + anmen.liters + 'L');
+}
+
+/* ---------- 6. 截图被裁掉的残卡 ---------- */
+console.log('\n[6] 截图被裁掉的残卡');
+// 一屏多张卡片时，最下面那张常被 tab 栏挡住、没有「订单时间」。这种残卡不该入库，
+// 也别拦着完整那一笔（同一笔在另一张截图里会正常认出来，去重键保证不重复）。
+const CUT_OCR = [
+  '甘肃兰州安宁费家营站 (气) >      已完成',
+  '92号 车用汽油(VIB)                 #7.94/L',
+  'X 46.6L',
+  '实付总额: yx370.00',
+  '支付方式                   e享加油',
+  '车牌信息',
+  '订单时间                           2026-06-30 14:59:55',
+  '甘肃武威民勤虹桥站 >          已完成'
+].join('\n');
+const cutRecs = T.parseFuelText(CUT_OCR);
+check('只有站点、没金额没升数的残卡不入库', cutRecs.length === 1, '识别 ' + cutRecs.length + ' 笔');
+
+// 反向情况：顶部被裁掉但订单时间还在、金额没了 → 保留但标「缺金额」，不当作 0 元计入合计
+const NO_AMOUNT_OCR = [
+  '92号 车用汽油(VIB)                 y7.94/L',
+  'x 48.12L',
+  '支付方式                   e享加油',
+  '车牌信息',
+  '订单时间                           2026-06-24 09:12:00'
+].join('\n');
+const noAmt = T.parseFuelText(NO_AMOUNT_OCR);
+const flagged = noAmt.length ? T.checkRow(noAmt[0], 'L') : null;
+check('缺金额的那笔被标出来', !!(flagged && flagged.check === '缺金额'), flagged ? flagged.check || '(未标记)' : '没有识别到记录');
+
+/* ---------- 7. 充电卡片解析 ---------- */
+console.log('\n[7] 充电卡片解析');
+const HAIHONG = [
+  '海红e充超级充电站（彭家坪充电站）',
+  '直流快充 · 已支付',
+  '32.592度  0.72元/度',
+  '2026-11-01 15:20   y23.47',
+  '海红e充超级充电站（彭家坪充电站）',
+  '直流快充 · 已支付',
+  '21.292度  0.66元/度',
+  '2026-11-~01 15:20   y14.05'
+].join('\n');
+const hh = T.parseChargeText(HAIHONG, '海红截图.png');
+check('两张卡片都认出来（日期带噪点也不丢）', hh.length === 2, '识别 ' + hh.length + ' 笔');
+check('噪点日期被还原', hh.length > 1 && hh[1].date === '2026-11-01', hh[1] ? hh[1].date : '-');
+const hh2 = T.parseChargeText([
+  '海红e充汽车充电站（龚家坪充电站）',
+  '12.333度',
+  '2026-11-05 16:20'
+].join('\n'), '');
+check('日期行没有金额时，不把时间里的 20 当金额', (hh2[0] || {}).amount === 0, '金额 ' + ((hh2[0] || {}).amount));
+check('缺金额的充电记录被标出来', !!(hh2[0] && T.checkRow(hh2[0], '度').check === '缺金额'), (hh2[0] || {}).check || '-');
+const hhT = T.parseChargeText([
+  '海红e充超级充电站（彭家坪充电站）',
+  '31.692度',
+  '2026-12-05 16:2O   y19.01'
+].join('\n'), '');
+check('时间里的 0 被认成字母 O 也不丢', hhT.length === 1 && hhT[0].amount === 19.01, hhT.length ? hhT[0].date + ' ¥' + hhT[0].amount : '没认出来');
+const hh3 = T.parseChargeText('海红e充超级充电站（彭家坪充电站）\n2026-11-07 09:10', '');
+check('只剩站点和日期的残卡不入库', hh3.length === 0, '识别 ' + hh3.length + ' 笔');
+
+/* ---------- 8. 存储写满 ---------- */
+console.log('\n[8] 存储写满');
 failWrites = true;
 let ret, threw = null;
 try { ret = T.saveState(); } catch (e) { threw = e; }
